@@ -1,0 +1,1058 @@
+{
+  "campaigns": [
+    {
+      "campaign_id": "afed25e7-8493-4138-8f29-709b5e97b574",
+      "name": "Twitch Rivals Generala",
+      "game": "Rust",
+      "game_id": "263490",
+      "slug": "rust",
+      "start_at": "2026-12-09T18:45:00Z",
+      "end_at": "2026-12-13T23:59:59.999Z",
+      "status": "ACTIVE",
+      "is_account_connected": true,
+      "allow_channels": [],
+      "time_based_drops": [
+        {
+          "drop_id": "331163b3-f3e3-11f1-bf92-0a58a9feac02",
+          "name": "Rustoria Sulfur Box",
+          "required_minutes": 60,
+          "required_subs": 0,
+          "benefit_id": "0c95681b-95ad-4be7-a2ba-07dcace74891_CUSTOM_ID_11606",
+          "benefit_name": "Rustoria Sulfur Box"
+        },
+        {
+          "drop_id": "4783a511-f3e3-11f1-b8c9-0a58a9feac02",
+          "name": "Rustoria Ladder Hatch",
+          "required_minutes": 120,
+          "required_subs": 0,
+          "benefit_id": "0c95681b-95ad-4be7-a2ba-07dcace74891_CUSTOM_ID_11604",
+          "benefit_name": "Rustoria Ladder Hatch"
+        },
+        {
+          "drop_id": "5614f1a5-f3e3-11f1-b1ef-0a58a9feac02",
+          "name": "Twitch Rivals Rug",
+          "required_minutes": 180,
+          "required_subs": 0,
+          "benefit_id": "0c95681b-95ad-4be7-a2ba-07dcace74891_CUSTOM_ID_11605",
+          "benefit_name": "Twitch Rivals Rug"
+        },
+        {
+          "drop_id": "64e4db2d-f3e3-11f1-baef-0a58a9feac02",
+          "name": "Twitch Rivals Python",
+          "required_minutes": 240,
+          "required_subs": 0,
+          "benefit_id": "0c95681b-95ad-4be7-a2ba-07dcace74891_CUSTOM_ID_11603",
+          "benefit_name": "Twitch Rivals Python"
+        }
+      ]
+    },
+    {
+      "campaign_id": "225187dd-2077-4f9b-aed4-8c8e598523f8",
+      "name": "Team Alexdieci Launcher",
+      "game": "Rust",
+      "game_id": "263490",
+      "slug": "rust",
+      "start_at": "2026-12-09T18:45:00Z",
+      "end_at": "2026-12-13T23:59:59.999Z",
+      "status": "ACTIVE",
+      "is_account_connected": true,
+      "allow_channels": [
+        {
+          "id": "102258038",
+          "name": "kesi__",
+          "display_name": "kesi__"
+        },
+        {
+          "id": "161179609",
+          "name": "brwio",
+          "display_name": "brwio"
+        },
+        {
+          "id": "176609584",
+          "name": "alexdieci",
+          "display_name": "alexdieci"
+        },
+        {
+          "id": "38499199",
+          "name": "pow3r",
+          "display_name": "pow3r"
+        },
+        {
+          "id": "42005786",
+          "name": "grillo_ttv",
+          "display_name": "grillo_ttv"
+        },
+        {
+          "id": "426562496",
+          "name": "tifirust",
+          "display_name": "tifirust"
+        },
+        {
+          "id": "430361808",
+          "name": "adam_zz__",
+          "display_name": "adam_zz__"
+        },
+        {
+          "id": "434774544",
+          "name": "shexapex",
+          "display_name": "shexapex"
+        },
+        {
+          "id": "458922425",
+          "name": "arostv_",
+          "display_name": "arostv_"
+        },
+        {
+          "id": "54848721",
+          "name": "r00t9r",
+          "display_name": "r00t9r"
+        },
+        {
+          "id": "609613729",
+          "name": "zghoullll",
+          "display_name": "zghoullll"
+        },
+        {
+          "id": "699433177",
+          "name": "ghosterino_tw",
+          "display_name": "ghosterino_tw"
+        },
+        {
+          "id": "75966006",
+          "name": "morphiw0w",
+          "display_name": "morphiw0w"
+        },
+        {
+          "id": "77697949",
+          "name": "noizeettv",
+          "display_name": "noizeettv"
+        },
+        {
+          "id": "91840469",
+          "name": "kyborgtv",
+          "display_name": "kyborgtv"
+        }
+      ],
+      "time_based_drops": [
+        {
+          "drop_id": "821575aa-f3e6-11f1-92c8-0a58a9feac02",
+          "name": "Team Alexdieci Launcher",
+          "required_minutes": 120,
+          "required_subs": 0,
+          "benefit_id": "0c95681b-95ad-4be7-a2ba-07dcace74891_CUSTOM_ID_11608",
+          "benefit_name": "Team Alexdieci Launcher"
+        }
+      ]
+    },
+    {
+      "campaign_id": "dd07fa9d-37ae-4c68-b819-8a695a7601ba",
+      "name": "Team Elmamene Backpack",
+      "game": "Rust",
+      "game_id": "263490",
+      "slug": "rust",
+      "start_at": "2026-12-09T18:45:00Z",
+      "end_at": "2026-12-13T23:59:59.999Z",
+      "status": "ACTIVE",
+      "is_account_connected": true,
+      "allow_channels": [
+        {
+          "id": "102943292",
+          "name": "crashdumpsg",
+          "display_name": "crashdumpsg"
+        },
+        {
+          "id": "116850328",
+          "name": "skull_sensei",
+          "display_name": "skull_sensei"
+        },
+        {
+          "id": "138238503",
+          "name": "wserious_",
+          "display_name": "wserious_"
+        },
+        {
+          "id": "176893147",
+          "name": "elmamene",
+          "display_name": "elmamene"
+        },
+        {
+          "id": "37547034",
+          "name": "nokss68",
+          "display_name": "nokss68"
+        },
+        {
+          "id": "475471337",
+          "name": "punchy_fps",
+          "display_name": "punchy_fps"
+        },
+        {
+          "id": "492692312",
+          "name": "exazd",
+          "display_name": "exazd"
+        },
+        {
+          "id": "542563106",
+          "name": "izhidan",
+          "display_name": "izhidan"
+        },
+        {
+          "id": "562120462",
+          "name": "cocaoo_",
+          "display_name": "cocaoo_"
+        },
+        {
+          "id": "61776577",
+          "name": "nanardbe",
+          "display_name": "nanardbe"
+        },
+        {
+          "id": "72790662",
+          "name": "orionours",
+          "display_name": "orionours"
+        },
+        {
+          "id": "76464733",
+          "name": "nicklaswkey",
+          "display_name": "nicklaswkey"
+        },
+        {
+          "id": "83666978",
+          "name": "luccio",
+          "display_name": "luccio"
+        },
+        {
+          "id": "84710405",
+          "name": "segfaultsg",
+          "display_name": "segfaultsg"
+        },
+        {
+          "id": "91122178",
+          "name": "cyqop",
+          "display_name": "cyqop"
+        }
+      ],
+      "time_based_drops": [
+        {
+          "drop_id": "16637be2-f3ee-11f1-a838-0a58a9feac02",
+          "name": "Team Elmamene Backpack",
+          "required_minutes": 120,
+          "required_subs": 0,
+          "benefit_id": "0c95681b-95ad-4be7-a2ba-07dcace74891_CUSTOM_ID_11616",
+          "benefit_name": "Team Elmamene Backpack"
+        }
+      ]
+    },
+    {
+      "campaign_id": "cd199d73-28ac-4e7b-a7db-a6900707a990",
+      "name": "Team Gevad1ch Bolt",
+      "game": "Rust",
+      "game_id": "263490",
+      "slug": "rust",
+      "start_at": "2026-12-09T18:45:00Z",
+      "end_at": "2026-12-13T23:59:59.999Z",
+      "status": "ACTIVE",
+      "is_account_connected": true,
+      "allow_channels": [
+        {
+          "id": "126254636",
+          "name": "domerrust",
+          "display_name": "domerrust"
+        },
+        {
+          "id": "137098928",
+          "name": "impheetus",
+          "display_name": "impheetus"
+        },
+        {
+          "id": "146855701",
+          "name": "xkevv",
+          "display_name": "xkevv"
+        },
+        {
+          "id": "160671685",
+          "name": "johnhawx",
+          "display_name": "johnhawx"
+        },
+        {
+          "id": "217125721",
+          "name": "blueberrygabi",
+          "display_name": "blueberrygabi"
+        },
+        {
+          "id": "224145298",
+          "name": "itzzsight",
+          "display_name": "itzzsight"
+        },
+        {
+          "id": "225298561",
+          "name": "jennaxl",
+          "display_name": "jennaxl"
+        },
+        {
+          "id": "280197012",
+          "name": "alle",
+          "display_name": "alle"
+        },
+        {
+          "id": "403236805",
+          "name": "renegadeowx",
+          "display_name": "renegadeowx"
+        },
+        {
+          "id": "41645625",
+          "name": "toonyx",
+          "display_name": "toonyx"
+        },
+        {
+          "id": "485830128",
+          "name": "smokin",
+          "display_name": "smokin"
+        },
+        {
+          "id": "51847140",
+          "name": "chad",
+          "display_name": "chad"
+        },
+        {
+          "id": "525542207",
+          "name": "gevad1ch",
+          "display_name": "gevad1ch"
+        },
+        {
+          "id": "916863066",
+          "name": "plashaa",
+          "display_name": "plashaa"
+        },
+        {
+          "id": "960769226",
+          "name": "wash_fps",
+          "display_name": "wash_fps"
+        }
+      ],
+      "time_based_drops": [
+        {
+          "drop_id": "334f76c7-f3ea-11f1-89df-0a58a9feac02",
+          "name": "Team Gevad1ch Bolt",
+          "required_minutes": 120,
+          "required_subs": 0,
+          "benefit_id": "0c95681b-95ad-4be7-a2ba-07dcace74891_CUSTOM_ID_11613",
+          "benefit_name": "Team Gevad1ch Bolt"
+        }
+      ]
+    },
+    {
+      "campaign_id": "7500a62c-ff19-4549-91dc-c098e23fc4c2",
+      "name": "Team Junin SAP",
+      "game": "Rust",
+      "game_id": "263490",
+      "slug": "rust",
+      "start_at": "2026-12-09T18:45:00Z",
+      "end_at": "2026-12-13T23:59:59.999Z",
+      "status": "ACTIVE",
+      "is_account_connected": true,
+      "allow_channels": [
+        {
+          "id": "105867680",
+          "name": "tchubi",
+          "display_name": "tchubi"
+        },
+        {
+          "id": "106872595",
+          "name": "sh0cker",
+          "display_name": "sh0cker"
+        },
+        {
+          "id": "132642617",
+          "name": "r3crutatv",
+          "display_name": "r3crutatv"
+        },
+        {
+          "id": "133772933",
+          "name": "floquinhoxd",
+          "display_name": "floquinhoxd"
+        },
+        {
+          "id": "138319652",
+          "name": "junin",
+          "display_name": "junin"
+        },
+        {
+          "id": "141569736",
+          "name": "samukaplm",
+          "display_name": "samukaplm"
+        },
+        {
+          "id": "159672879",
+          "name": "toddynho",
+          "display_name": "toddynho"
+        },
+        {
+          "id": "159672946",
+          "name": "pedrodbr",
+          "display_name": "pedrodbr"
+        },
+        {
+          "id": "181743137",
+          "name": "xarola_",
+          "display_name": "xarola_"
+        },
+        {
+          "id": "197207692",
+          "name": "itsgw_",
+          "display_name": "itsgw_"
+        },
+        {
+          "id": "218257458",
+          "name": "b3ckbr",
+          "display_name": "b3ckbr"
+        },
+        {
+          "id": "241323100",
+          "name": "rubyhub",
+          "display_name": "rubyhub"
+        },
+        {
+          "id": "38590945",
+          "name": "coldzin",
+          "display_name": "coldzin"
+        },
+        {
+          "id": "47708064",
+          "name": "binas",
+          "display_name": "binas"
+        },
+        {
+          "id": "608017616",
+          "name": "lipee_brr",
+          "display_name": "lipee_brr"
+        }
+      ],
+      "time_based_drops": [
+        {
+          "drop_id": "f8808190-f3e8-11f1-88d5-0a58a9feac02",
+          "name": "Team Junin SAP",
+          "required_minutes": 120,
+          "required_subs": 0,
+          "benefit_id": "0c95681b-95ad-4be7-a2ba-07dcace74891_CUSTOM_ID_11610",
+          "benefit_name": "Team Junin SAP"
+        }
+      ]
+    },
+    {
+      "campaign_id": "817239c7-46a0-4f3b-8543-206885750a8d",
+      "name": "Team Myko Door",
+      "game": "Rust",
+      "game_id": "263490",
+      "slug": "rust",
+      "start_at": "2026-12-09T18:45:00Z",
+      "end_at": "2026-12-13T23:59:59.999Z",
+      "status": "ACTIVE",
+      "is_account_connected": true,
+      "allow_channels": [
+        {
+          "id": "115779211",
+          "name": "vkamz",
+          "display_name": "vkamz"
+        },
+        {
+          "id": "200772094",
+          "name": "kaminrust",
+          "display_name": "kaminrust"
+        },
+        {
+          "id": "215024549",
+          "name": "funjirust",
+          "display_name": "funjirust"
+        },
+        {
+          "id": "27657451",
+          "name": "maihopawango",
+          "display_name": "maihopawango"
+        },
+        {
+          "id": "43872967",
+          "name": "sukidingels",
+          "display_name": "sukidingels"
+        },
+        {
+          "id": "44447631",
+          "name": "tabsy",
+          "display_name": "tabsy"
+        },
+        {
+          "id": "476077919",
+          "name": "myko",
+          "display_name": "myko"
+        },
+        {
+          "id": "48870826",
+          "name": "xhankyy",
+          "display_name": "xhankyy"
+        },
+        {
+          "id": "535102707",
+          "name": "kris_siie",
+          "display_name": "kris_siie"
+        },
+        {
+          "id": "627876259",
+          "name": "ringko1988",
+          "display_name": "ringko1988"
+        },
+        {
+          "id": "629266167",
+          "name": "donfladi",
+          "display_name": "donfladi"
+        },
+        {
+          "id": "778750594",
+          "name": "ninirust",
+          "display_name": "ninirust"
+        },
+        {
+          "id": "87774771",
+          "name": "igroobli",
+          "display_name": "igroobli"
+        },
+        {
+          "id": "90180912",
+          "name": "funkerlive",
+          "display_name": "funkerlive"
+        },
+        {
+          "id": "92353597",
+          "name": "riirex",
+          "display_name": "riirex"
+        }
+      ],
+      "time_based_drops": [
+        {
+          "drop_id": "ecbd313b-f3e7-11f1-8dfa-0a58a9feac02",
+          "name": "Team Myko Door",
+          "required_minutes": 120,
+          "required_subs": 0,
+          "benefit_id": "0c95681b-95ad-4be7-a2ba-07dcace74891_CUSTOM_ID_11609",
+          "benefit_name": "Team Myko Door"
+        }
+      ]
+    },
+    {
+      "campaign_id": "854c81c1-267c-4b03-8b48-8a8c6979dc0d",
+      "name": "Team Oilrats Locker",
+      "game": "Rust",
+      "game_id": "263490",
+      "slug": "rust",
+      "start_at": "2026-12-09T18:45:00Z",
+      "end_at": "2026-12-13T23:59:59.999Z",
+      "status": "ACTIVE",
+      "is_account_connected": true,
+      "allow_channels": [
+        {
+          "id": "109501012",
+          "name": "itsgorliac",
+          "display_name": "itsgorliac"
+        },
+        {
+          "id": "129405323",
+          "name": "oilrats",
+          "display_name": "oilrats"
+        },
+        {
+          "id": "135377687",
+          "name": "posty",
+          "display_name": "posty"
+        },
+        {
+          "id": "141562257",
+          "name": "swizzmb",
+          "display_name": "swizzmb"
+        },
+        {
+          "id": "16774915",
+          "name": "trausi",
+          "display_name": "trausi"
+        },
+        {
+          "id": "173661401",
+          "name": "purpluu",
+          "display_name": "purpluu"
+        },
+        {
+          "id": "207412596",
+          "name": "crrr",
+          "display_name": "crrr"
+        },
+        {
+          "id": "42508038",
+          "name": "blizzardid",
+          "display_name": "blizzardid"
+        },
+        {
+          "id": "60973889",
+          "name": "jozukai",
+          "display_name": "jozukai"
+        },
+        {
+          "id": "614912197",
+          "name": "ixlongo",
+          "display_name": "ixlongo"
+        },
+        {
+          "id": "62371450",
+          "name": "bizzle",
+          "display_name": "bizzle"
+        },
+        {
+          "id": "65425478",
+          "name": "mammoth",
+          "display_name": "mammoth"
+        },
+        {
+          "id": "74969952",
+          "name": "roledyr",
+          "display_name": "roledyr"
+        },
+        {
+          "id": "80424545",
+          "name": "chet42",
+          "display_name": "chet42"
+        },
+        {
+          "id": "99350526",
+          "name": "qaixx",
+          "display_name": "qaixx"
+        }
+      ],
+      "time_based_drops": [
+        {
+          "drop_id": "a480f367-f3ee-11f1-b3dc-0a58a9feac02",
+          "name": "Team Oilrats Locker",
+          "required_minutes": 120,
+          "required_subs": 0,
+          "benefit_id": "0c95681b-95ad-4be7-a2ba-07dcace74891_CUSTOM_ID_11617",
+          "benefit_name": "Team Oilrats Locker"
+        }
+      ]
+    },
+    {
+      "campaign_id": "5779ef64-2a2d-43e4-b282-e325723f845e",
+      "name": "Team Picco AR",
+      "game": "Rust",
+      "game_id": "263490",
+      "slug": "rust",
+      "start_at": "2026-12-09T18:45:00Z",
+      "end_at": "2026-12-13T23:59:59.999Z",
+      "status": "ACTIVE",
+      "is_account_connected": true,
+      "allow_channels": [
+        {
+          "id": "119373619",
+          "name": "sinksr",
+          "display_name": "sinksr"
+        },
+        {
+          "id": "1278398799",
+          "name": "chinaslime",
+          "display_name": "chinaslime"
+        },
+        {
+          "id": "142064861",
+          "name": "za1n",
+          "display_name": "za1n"
+        },
+        {
+          "id": "154132019",
+          "name": "snowmers",
+          "display_name": "snowmers"
+        },
+        {
+          "id": "188762775",
+          "name": "bloomerr_",
+          "display_name": "bloomerr_"
+        },
+        {
+          "id": "201686998",
+          "name": "winnie",
+          "display_name": "winnie"
+        },
+        {
+          "id": "242856641",
+          "name": "dakkiin",
+          "display_name": "dakkiin"
+        },
+        {
+          "id": "26873423",
+          "name": "morgausse",
+          "display_name": "morgausse"
+        },
+        {
+          "id": "50686586",
+          "name": "vgumiho",
+          "display_name": "vgumiho"
+        },
+        {
+          "id": "72472640",
+          "name": "picco",
+          "display_name": "picco"
+        },
+        {
+          "id": "73187680",
+          "name": "mohr",
+          "display_name": "mohr"
+        },
+        {
+          "id": "74799314",
+          "name": "fancyorb",
+          "display_name": "fancyorb"
+        },
+        {
+          "id": "78987283",
+          "name": "ledoo",
+          "display_name": "ledoo"
+        },
+        {
+          "id": "816147014",
+          "name": "slightlypoetic",
+          "display_name": "slightlypoetic"
+        },
+        {
+          "id": "94675393",
+          "name": "arkhram",
+          "display_name": "arkhram"
+        }
+      ],
+      "time_based_drops": [
+        {
+          "drop_id": "b4650824-f3ed-11f1-a453-0a58a9feac02",
+          "name": "Team Picco AR",
+          "required_minutes": 120,
+          "required_subs": 0,
+          "benefit_id": "0c95681b-95ad-4be7-a2ba-07dcace74891_CUSTOM_ID_11615",
+          "benefit_name": "Team Picco AR"
+        }
+      ]
+    },
+    {
+      "campaign_id": "aa6004fc-3377-4fc9-8239-e3d51a97ac4e",
+      "name": "Team S3kox Python",
+      "game": "Rust",
+      "game_id": "263490",
+      "slug": "rust",
+      "start_at": "2026-12-09T18:45:00Z",
+      "end_at": "2026-12-13T23:59:59.999Z",
+      "status": "ACTIVE",
+      "is_account_connected": true,
+      "allow_channels": [
+        {
+          "id": "101373714",
+          "name": "dilanzito",
+          "display_name": "dilanzito"
+        },
+        {
+          "id": "1405644191",
+          "name": "xzeenn_",
+          "display_name": "xzeenn_"
+        },
+        {
+          "id": "151619866",
+          "name": "poionako",
+          "display_name": "poionako"
+        },
+        {
+          "id": "161342599",
+          "name": "gustavocsgoyt",
+          "display_name": "gustavocsgoyt"
+        },
+        {
+          "id": "176777562",
+          "name": "el_aguss04",
+          "display_name": "el_aguss04"
+        },
+        {
+          "id": "179621672",
+          "name": "itrol_",
+          "display_name": "itrol_"
+        },
+        {
+          "id": "181528723",
+          "name": "marianno181",
+          "display_name": "marianno181"
+        },
+        {
+          "id": "185866554",
+          "name": "s3kox",
+          "display_name": "s3kox"
+        },
+        {
+          "id": "185939499",
+          "name": "islautaarg00",
+          "display_name": "islautaarg00"
+        },
+        {
+          "id": "244171937",
+          "name": "loritaaaa",
+          "display_name": "loritaaaa"
+        },
+        {
+          "id": "244238416",
+          "name": "alpacasita",
+          "display_name": "alpacasita"
+        },
+        {
+          "id": "403355786",
+          "name": "pastorr5",
+          "display_name": "pastorr5"
+        },
+        {
+          "id": "431460701",
+          "name": "xxxthefocusxxx",
+          "display_name": "xxxthefocusxxx"
+        },
+        {
+          "id": "485682941",
+          "name": "sramilcar",
+          "display_name": "sramilcar"
+        },
+        {
+          "id": "559699442",
+          "name": "nbfacu",
+          "display_name": "nbfacu"
+        }
+      ],
+      "time_based_drops": [
+        {
+          "drop_id": "7f57f58e-f3e9-11f1-8e64-0a58a9feac02",
+          "name": "Team S3kox Python",
+          "required_minutes": 120,
+          "required_subs": 0,
+          "benefit_id": "0c95681b-95ad-4be7-a2ba-07dcace74891_CUSTOM_ID_11611",
+          "benefit_name": "Team S3kox Python"
+        }
+      ]
+    },
+    {
+      "campaign_id": "584f1418-3d80-468c-9a2c-aa38b6851faa",
+      "name": "Team Spinky AR",
+      "game": "Rust",
+      "game_id": "263490",
+      "slug": "rust",
+      "start_at": "2026-12-09T18:45:00Z",
+      "end_at": "2026-12-13T23:59:59.999Z",
+      "status": "ACTIVE",
+      "is_account_connected": true,
+      "allow_channels": [
+        {
+          "id": "101041809",
+          "name": "2thy",
+          "display_name": "2thy"
+        },
+        {
+          "id": "115037574",
+          "name": "riqqeloff",
+          "display_name": "riqqeloff"
+        },
+        {
+          "id": "144992658",
+          "name": "ferb",
+          "display_name": "ferb"
+        },
+        {
+          "id": "1510574944",
+          "name": "lucmj17",
+          "display_name": "lucmj17"
+        },
+        {
+          "id": "181743634",
+          "name": "drewdropemofff",
+          "display_name": "drewdropemofff"
+        },
+        {
+          "id": "192318280",
+          "name": "reworkd",
+          "display_name": "reworkd"
+        },
+        {
+          "id": "192678094",
+          "name": "chap",
+          "display_name": "chap"
+        },
+        {
+          "id": "196950071",
+          "name": "kredbic",
+          "display_name": "kredbic"
+        },
+        {
+          "id": "208255111",
+          "name": "lukasito",
+          "display_name": "lukasito"
+        },
+        {
+          "id": "46000969",
+          "name": "rhino",
+          "display_name": "rhino"
+        },
+        {
+          "id": "468069438",
+          "name": "coma",
+          "display_name": "coma"
+        },
+        {
+          "id": "478130927",
+          "name": "chasetb20",
+          "display_name": "chasetb20"
+        },
+        {
+          "id": "52581951",
+          "name": "hardstucck",
+          "display_name": "hardstucck"
+        },
+        {
+          "id": "663870263",
+          "name": "spinky_r",
+          "display_name": "spinky_r"
+        },
+        {
+          "id": "83973866",
+          "name": "murloc_cg",
+          "display_name": "murloc_cg"
+        }
+      ],
+      "time_based_drops": [
+        {
+          "drop_id": "d24795a1-f3e9-11f1-814e-0a58a9feac02",
+          "name": "Team Spinky AR",
+          "required_minutes": 120,
+          "required_subs": 0,
+          "benefit_id": "0c95681b-95ad-4be7-a2ba-07dcace74891_CUSTOM_ID_11612",
+          "benefit_name": "Team Spinky AR"
+        }
+      ]
+    },
+    {
+      "campaign_id": "5272e401-983c-4bbe-88ec-d19e6a510593",
+      "name": "Team hJune Turret",
+      "game": "Rust",
+      "game_id": "263490",
+      "slug": "rust",
+      "start_at": "2026-12-09T18:45:00Z",
+      "end_at": "2026-12-13T23:59:59.999Z",
+      "status": "ACTIVE",
+      "is_account_connected": true,
+      "allow_channels": [
+        {
+          "id": "117237450",
+          "name": "moons",
+          "display_name": "moons"
+        },
+        {
+          "id": "121111915",
+          "name": "hjune",
+          "display_name": "hjune"
+        },
+        {
+          "id": "127405870",
+          "name": "jdxl",
+          "display_name": "jdxl"
+        },
+        {
+          "id": "138743655",
+          "name": "disfigureyt",
+          "display_name": "disfigureyt"
+        },
+        {
+          "id": "140870994",
+          "name": "frost_",
+          "display_name": "frost_"
+        },
+        {
+          "id": "149439626",
+          "name": "blooprint",
+          "display_name": "blooprint"
+        },
+        {
+          "id": "197696054",
+          "name": "zeaiand",
+          "display_name": "zeaiand"
+        },
+        {
+          "id": "227740311",
+          "name": "farmerlucas",
+          "display_name": "farmerlucas"
+        },
+        {
+          "id": "23961831",
+          "name": "frexs",
+          "display_name": "frexs"
+        },
+        {
+          "id": "42061614",
+          "name": "snipernamedg",
+          "display_name": "snipernamedg"
+        },
+        {
+          "id": "42616914",
+          "name": "sven",
+          "display_name": "sven"
+        },
+        {
+          "id": "46176210",
+          "name": "dapr",
+          "display_name": "dapr"
+        },
+        {
+          "id": "71642781",
+          "name": "kooby",
+          "display_name": "kooby"
+        },
+        {
+          "id": "72402346",
+          "name": "solutized",
+          "display_name": "solutized"
+        },
+        {
+          "id": "86124333",
+          "name": "deathwingua",
+          "display_name": "deathwingua"
+        }
+      ],
+      "time_based_drops": [
+        {
+          "drop_id": "c6dc5118-f3ea-11f1-9d82-0a58a9feac02",
+          "name": "Team hJune Turret",
+          "required_minutes": 120,
+          "required_subs": 0,
+          "benefit_id": "0c95681b-95ad-4be7-a2ba-07dcace74891_CUSTOM_ID_11614",
+          "benefit_name": "Team hJune Turret"
+        }
+      ]
+    },
+    {
+      "campaign_id": "twitchrivals_broadcast_mp5",
+      "name": "Twitch Rivals Broadcast MP5",
+      "game": "Rust",
+      "game_id": "263490",
+      "slug": "rust",
+      "start_at": "2026-12-09T18:45:00Z",
+      "end_at": "2026-12-13T23:59:59.999Z",
+      "status": "ACTIVE",
+      "is_account_connected": true,
+      "allow_channels": [
+        {
+          "id": "197886470",
+          "name": "twitchrivals",
+          "display_name": "TwitchRivals"
+        }
+      ],
+      "time_based_drops": [
+        {
+          "drop_id": "twitchrivals_mp5_drop",
+          "name": "Twitch Rivals Broadcast MP5",
+          "required_minutes": 60,
+          "required_subs": 0,
+          "benefit_id": "0c95681b-95ad-4be7-a2ba-07dcace74891_CUSTOM_ID_11607",
+          "benefit_name": "Twitch Rivals Broadcast MP5"
+        }
+      ]
+    }
+  ]
+}

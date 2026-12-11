@@ -1,0 +1,110 @@
+import json
+import logging
+from yollar import uygulama_klasoru
+from typing import Any
+
+logger = logging.getLogger("DropMiner.settings")
+
+SETTINGS_FILE = uygulama_klasoru() / "settings.json"
+
+# Ayar dosyası sürümü. Eski sürümlerde kapatınca arka planda çalışma varsayılan
+# olarak kapalıydı; sürüm 2 ile tepside çalışma varsayılan hale geldi.
+AYAR_SURUMU = 2
+
+VARSAYILAN_AYARLAR: dict[str, Any] = {
+    "istek_araligi_saniye": 20,
+    "otomatik_baslat": True,
+    "otomatik_talep": True,
+    "tema": "karanlik",          # karanlik | acik | sistem
+    "dil": "tr",                 # tr | en
+    "kapatinca_arka_planda": True,
+    "pencere_boyut": "900x650",
+    "platform_filtre": "hepsi",  # hepsi | twitch | kick
+}
+
+
+class Ayarlar:
+    """Uygulama ayarlarını settings.json üzerinden yönetir."""
+
+    def __init__(self) -> None:
+        self.istek_araligi_saniye: int = VARSAYILAN_AYARLAR["istek_araligi_saniye"]
+        self.otomatik_baslat: bool = VARSAYILAN_AYARLAR["otomatik_baslat"]
+        self.otomatik_talep: bool = VARSAYILAN_AYARLAR["otomatik_talep"]
+        self.tema: str = VARSAYILAN_AYARLAR["tema"]
+        self.dil: str = VARSAYILAN_AYARLAR["dil"]
+        self.kapatinca_arka_planda: bool = VARSAYILAN_AYARLAR["kapatinca_arka_planda"]
+        self.pencere_boyut: str = VARSAYILAN_AYARLAR["pencere_boyut"]
+        self.platform_filtre: str = VARSAYILAN_AYARLAR["platform_filtre"]
+        self.yukle()
+
+    def yukle(self) -> None:
+        """settings.json dosyasından ayarları okur. Dosya yoksa veya bozuksa varsayılanları kullanır."""
+        if not SETTINGS_FILE.exists():
+            logger.info("settings.json bulunamadı, varsayılan ayarlar kullanılıyor.")
+            self.kaydet()
+            return
+        try:
+            with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+                veri = json.load(f)
+            self.istek_araligi_saniye = int(veri.get(
+                "istek_araligi_saniye", VARSAYILAN_AYARLAR["istek_araligi_saniye"]
+            ))
+            self.otomatik_baslat = bool(veri.get(
+                "otomatik_baslat", VARSAYILAN_AYARLAR["otomatik_baslat"]
+            ))
+            self.otomatik_talep = bool(veri.get(
+                "otomatik_talep", VARSAYILAN_AYARLAR["otomatik_talep"]
+            ))
+            tema = str(veri.get("tema", VARSAYILAN_AYARLAR["tema"]))
+            self.tema = tema if tema in ("karanlik", "acik", "sistem") else "karanlik"
+            dil = str(veri.get("dil", VARSAYILAN_AYARLAR["dil"]))
+            self.dil = dil if dil in ("tr", "en") else "tr"
+            try:
+                surum = int(veri.get("surum", 1))
+            except (TypeError, ValueError):
+                surum = 1
+            if surum < AYAR_SURUMU:
+                # Eski ayar dosyası: kapatınca sistem tepsisinde çalışmayı aç
+                self.kapatinca_arka_planda = True
+            else:
+                self.kapatinca_arka_planda = bool(veri.get(
+                    "kapatinca_arka_planda", VARSAYILAN_AYARLAR["kapatinca_arka_planda"]
+                ))
+            boyut = str(veri.get("pencere_boyut", VARSAYILAN_AYARLAR["pencere_boyut"]))
+            if "x" in boyut:
+                self.pencere_boyut = boyut
+            filtre = str(veri.get("platform_filtre", VARSAYILAN_AYARLAR["platform_filtre"]))
+            self.platform_filtre = filtre if filtre in ("hepsi", "twitch", "kick") else "hepsi"
+            self.istek_araligi_saniye = max(1, min(120, self.istek_araligi_saniye))
+            logger.info(
+                f"Ayarlar yüklendi: aralık={self.istek_araligi_saniye}s, otomatik={self.otomatik_baslat}, "
+                f"tema={self.tema}, dil={self.dil}"
+            )
+        except (json.JSONDecodeError, OSError, ValueError) as e:
+            logger.error(f"settings.json okunurken hata: {e}. Varsayılanlar kullanılıyor.")
+            self.istek_araligi_saniye = VARSAYILAN_AYARLAR["istek_araligi_saniye"]
+            self.otomatik_baslat = VARSAYILAN_AYARLAR["otomatik_baslat"]
+            self.otomatik_talep = VARSAYILAN_AYARLAR["otomatik_talep"]
+            self.tema = VARSAYILAN_AYARLAR["tema"]
+            self.dil = VARSAYILAN_AYARLAR["dil"]
+            self.kaydet()
+
+    def kaydet(self) -> None:
+        """Mevcut ayarları settings.json dosyasına yazar."""
+        try:
+            veri = {
+                "surum": AYAR_SURUMU,
+                "istek_araligi_saniye": self.istek_araligi_saniye,
+                "otomatik_baslat": self.otomatik_baslat,
+                "otomatik_talep": self.otomatik_talep,
+                "tema": self.tema,
+                "dil": self.dil,
+                "kapatinca_arka_planda": self.kapatinca_arka_planda,
+                "pencere_boyut": self.pencere_boyut,
+                "platform_filtre": self.platform_filtre,
+            }
+            with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
+                json.dump(veri, f, indent=2, ensure_ascii=False)
+            logger.info("Ayarlar kaydedildi.")
+        except OSError as e:
+            logger.error(f"settings.json yazılırken hata: {e}")

@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+build/
+dist/
+*.exe
+
+# Kisisel veriler (token ve kullanici durumu) depoya girmesin
+auth.json
+settings.json
+kampanya_cache.json
+token.txt
+
+# Sanal ortamlar
+.venv/
+venv/

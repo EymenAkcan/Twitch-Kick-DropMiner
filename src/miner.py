@@ -1,0 +1,1699 @@
+import asyncio
+import json
+import re
+import sys
+import time
+import logging
+from datetime import datetime, timezone
+from typing import Any, Optional, Callable, TYPE_CHECKING
+from dataclasses import dataclass, field
+from pathlib import Path
+from yollar import uygulama_klasoru
+
+from api import TwitchAPI
+
+if TYPE_CHECKING:
+    from kick_api import KickAPI
+
+_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+logger = logging.getLogger("DropMiner.miner")
+
+
+@dataclass
+class DropBilgisi:
+    """Bir drop hakkındaki bilgileri tutar."""
+    drop_id: str
+    drop_adi: str
+    kampanya_adi: str
+    oyun_adi: str
+    gereken_dakika: int
+    mevcut_dakika: int
+    talep_edilebilir: bool
+    talep_id: Optional[str]
+    talep_edildi: bool
+    izlenen_saniye: int = 0
+    benefit_idleri: list = field(default_factory=list)
+    platform: str = "twitch"
+
+    @property
+    def ilerleme_yuzdesi(self) -> float:
+        if self.gereken_dakika <= 0:
+            return 0.0
+        return min(100.0, (self.mevcut_dakika / self.gereken_dakika) * 100.0)
+
+    @property
+    def resmi_yuzde(self) -> int:
+        if self.gereken_dakika <= 0:
+            return 0
+        return min(100, int((self.mevcut_dakika / self.gereken_dakika) * 100))
+
+    @property
+    def ilerleme_metni(self) -> str:
+        if self.tamamlandi:
+            return f"%100 ({self.gereken_dakika}/{self.gereken_dakika} dk)"
+        return f"%{self.resmi_yuzde} ({self.mevcut_dakika}/{self.gereken_dakika} dk)"
+
+    @property
+    def tamamlandi(self) -> bool:
+        return self.gereken_dakika > 0 and self.mevcut_dakika >= self.gereken_dakika
+
+
+@dataclass
+class KanalBilgisi:
+    """Canlı bir kanal hakkında bilgi tutar."""
+    kanal_id: str
+    kanal_login: str
+    kanal_adi: str
+    broadcast_id: str
+    oyun_adi: str
+    oyun_id: str
+    izleyici_sayisi: int
+    canli: bool = True
+    platform: str = "twitch"
+
+
+@dataclass
+class KampanyaOzet:
+    """Kampanya özet bilgisi."""
+    kampanya_id: str
+    kampanya_adi: str
+    oyun_adi: str
+    oyun_slug: str
+    oyun_id: str
+    baslangic: str
+    bitis: str
+    droplar: list[DropBilgisi] = field(default_factory=list)
+    hesap_bagli: bool = False
+    kaynak_kanal_id: str = ""
+    kaynak_kanal_login: str = ""
+    kaynak_kanal_adi: str = ""
+    streamer_drop: bool = False
+    izinli_kanallar: list[dict[str, str]] = field(default_factory=list)
+    platform: str = "twitch"
+
+    @property
+    def tamamlanmamis_droplar(self) -> list[DropBilgisi]:
+        return [
+            d for d in self.droplar
+            if not d.talep_edildi and not d.tamamlandi and d.gereken_dakika > 0
+        ]
+
+    @property
+    def en_yuksek_ilerleme(self) -> float:
+        droplar = self.tamamlanmamis_droplar
+        if not droplar:
+            return 0.0
+        return max(d.ilerleme_yuzdesi for d in droplar)
+
+    @property
+    def hedef_drop(self) -> Optional[DropBilgisi]:
+        droplar = self.tamamlanmamis_droplar
+        if not droplar:
+            return None
+        # Aynı yüzdede en kısa süreli drop önce gelsin (60 dk -> 120 dk -> 180 dk ...)
+        return max(droplar, key=lambda d: (d.ilerleme_yuzdesi, -d.gereken_dakika))
+
+
+class DropMiner:
+    """Drop mining arka plan döngüsünü yönetir."""
+
+    def __init__(
+        self,
+        api: Optional[TwitchAPI],
+        istek_araligi: int = 20,
+        otomatik_talep: bool = True,
+        kick_api: "Optional[KickAPI]" = None,
+        log_callback: Optional[Callable[[str], None]] = None,
+        ilerleme_callback: Optional[Callable[[float, str], None]] = None,
+        kanal_callback: Optional[Callable[[str], None]] = None,
+        kampanya_callback: Optional[Callable[[list[KampanyaOzet]], None]] = None,
+    ) -> None:
+        self.api = api
+        self.kick_api = kick_api
+        self.istek_araligi = max(1, istek_araligi)
+        self.otomatik_talep = otomatik_talep
+        self._calisma_durumu = False
+        self._gorev: Optional[asyncio.Task[None]] = None
+        self._log_cb = log_callback
+        self._ilerleme_cb = ilerleme_callback
+        self._kanal_cb = kanal_callback
+        self._kampanya_cb = kampanya_callback
+        self.kampanyalar: list[KampanyaOzet] = []
+        self.izlenen_kanal: Optional[KanalBilgisi] = None
+        self.aktif_drop: Optional[DropBilgisi] = None
+        self.bildirilen_kesif_ids: set[str] = set()
+        self.alinan_benefit_idleri: set[str] = set()
+        self.alinan_isimler: set[str] = set()
+        self.aktif_kampanya_id: Optional[str] = None
+        self.tur_override: dict[str, str] = {}
+        self.kara_liste: dict[str, float] = {}
+        self._kanal_id_onbellek: dict[str, str] = {}
+        self.canli_durum: dict[str, tuple[bool, float]] = {}
+        self.manuel_alinanlar: set[str] = set()
+        self._yukleme_kilidi = asyncio.Lock()
+        self._son_tarama = 0.0
+        self._dashboard_atla_bitis = 0.0
+        self._dashboard_bos_loglandi = False
+        self._son_alinan_sayi = -1
+        self._son_facepunch_sayi = -1
+        self._cache_dosyasi = uygulama_klasoru() / "kampanya_cache.json"
+        self._cache_yukle()
+
+    def drop_bul(self, drop_id: str) -> Optional[DropBilgisi]:
+        """Tüm kampanyalar içinde drop_id ile eşleşen drop'u bulur."""
+        for kamp in self.kampanyalar:
+            for d in kamp.droplar:
+                if d.drop_id == drop_id:
+                    return d
+        return None
+
+    def _cache_veri_okuma(self) -> dict:
+        """Önbellek dosyasını okur ve veri sözlüğü döndürür."""
+        if self._cache_dosyasi.exists():
+            try:
+                with open(self._cache_dosyasi, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            except Exception:
+                return {}
+        return {}
+
+    def _facepunch_kampanyalari_yukle(self) -> list[dict]:
+        """Yerel facepunch_campaigns.json dosyasından kampanya verilerini yükler."""
+        # PyInstaller onefile modda __file__ geçici klasörü gösterir, bu yüzden
+        # hem uygulama klasörünü hem de exe ile gelen veriyi kontrol ediyoruz.
+        aday_yollar = []
+        if getattr(sys, "frozen", False):
+            # Kullanıcı exe yanındaki dosyayı güncelleyebilsin diye önce o kontrol edilir
+            aday_yollar.append(Path(sys.executable).parent / "facepunch_campaigns.json")
+            meipass = getattr(sys, "_MEIPASS", None)
+            if meipass:
+                aday_yollar.append(Path(meipass) / "facepunch_campaigns.json")
+        aday_yollar.append(Path(__file__).parent / "facepunch_campaigns.json")
+        aday_yollar.append(Path.cwd() / "facepunch_campaigns.json")
+        for dosya in aday_yollar:
+            if not dosya.exists():
+                continue
+            try:
+                with open(dosya, "r", encoding="utf-8") as f:
+                    veri = json.load(f)
+                kampanyalar = veri.get("campaigns") or []
+                if len(kampanyalar) != self._son_facepunch_sayi:
+                    self._log(f"Facepunch kampanya veritabanı yüklendi: {len(kampanyalar)} kampanya")
+                    self._son_facepunch_sayi = len(kampanyalar)
+                return [k for k in kampanyalar if isinstance(k, dict)]
+            except Exception as e:
+                self._log(f"Facepunch kampanya dosyası okuma hatası: {e}")
+                return []
+        self._log("facepunch_campaigns.json bulunamadı.")
+        return []
+
+    def _facepunch_verisi_normalize(self, kampanyalar: list[dict]) -> list[dict]:
+        """Yerel facepunch_campaigns.json verisini API formatına (camelCase) normalize eder."""
+        normalized = []
+        for kamp in kampanyalar:
+            # campaign_id -> id
+            if "campaign_id" in kamp:
+                kamp["id"] = kamp["campaign_id"]
+            # time_based_drops -> timeBasedDrops
+            if "time_based_drops" in kamp:
+                kamp["timeBasedDrops"] = []
+                for d in kamp["time_based_drops"]:
+                    normalized_drop = {
+                        "id": d.get("drop_id", ""),
+                        "name": d.get("name", ""),
+                        "requiredMinutesWatched": d.get("required_minutes", 0),
+                        "requiredSubs": d.get("required_subs", 0),
+                        "benefitEdges": [],
+                    }
+                    if "benefit_id" in d and "benefit_name" in d:
+                        benefit_edges = [{
+                            "benefit": {
+                                "id": d["benefit_id"],
+                                "name": d["benefit_name"],
+                                "distributionType": "DIRECT_ENTITLEMENT"
+                            },
+                            "entitlementLimit": 1,
+                        }]
+                        normalized_drop["benefitEdges"] = benefit_edges
+                    kamp["timeBasedDrops"].append(normalized_drop)
+            
+            # allow_channels -> allow.channels
+            if "allow_channels" in kamp:
+                kamp["allow"] = {"channels": []}
+                for ch in kamp["allow_channels"]:
+                    kamp["allow"]["channels"].append({
+                        "id": ch.get("id", ""),
+                        "name": ch.get("name", ""),
+                        "displayName": ch.get("display_name", ch.get("name", ""))
+                    })
+            
+            # start_at / end_at -> startAt / endAt
+            if "start_at" in kamp and "startAt" not in kamp:
+                kamp["startAt"] = kamp["start_at"]
+            if "end_at" in kamp and "endAt" not in kamp:
+                kamp["endAt"] = kamp["end_at"]
+
+            # game object
+            if "game" in kamp and isinstance(kamp["game"], str):
+                kamp["game"] = {"name": kamp["game"], "displayName": kamp["game"], "id": kamp.get("game_id", ""), "slug": kamp.get("slug", "rust")}
+            
+            normalized.append(kamp)
+        return normalized
+
+    def kick_bagla(self, kick_api: "Optional[KickAPI]") -> None:
+        """Kick oturumunu bağlar veya kaldırır (None)."""
+        self.kick_api = kick_api
+
+    async def _kick_kampanyalari_ekle(
+        self,
+        sonuclar: list["KampanyaOzet"],
+        bilinen_ids: set[str],
+        eski_hafiza: Optional[dict[str, "DropBilgisi"]] = None,
+    ) -> None:
+        """Kick hesabı bağlıysa kampanyalarını ve ilerlemelerini listeye ekler."""
+        if self.kick_api is None:
+            return
+        try:
+            kampanyalar = await self.kick_api.hepsini_getir()
+        except Exception as e:
+            logger.warning(f"Kick kampanyalari alinamadi: {e}")
+            return
+
+        simdi = datetime.now(timezone.utc)
+        for ham in kampanyalar:
+            kampanya_id = str(ham.get("id") or "")
+            if not kampanya_id or kampanya_id in bilinen_ids:
+                continue
+
+            bitis = str(ham.get("end_at") or "")
+            if bitis:
+                try:
+                    if datetime.fromisoformat(bitis.replace("Z", "+00:00")) < simdi:
+                        continue
+                except ValueError:
+                    pass
+
+            oduller = [r for r in (ham.get("rewards") or []) if int(r.get("required_minutes") or 0) > 0]
+            if not oduller:
+                continue
+
+            oyun_adi = ham.get("game") or "Kick"
+            ozet = KampanyaOzet(
+                kampanya_id=kampanya_id,
+                kampanya_adi=str(ham.get("name") or "Kick Campaign"),
+                oyun_adi=oyun_adi,
+                oyun_slug="rust" if "rust" in oyun_adi.lower() else "",
+                oyun_id="263490" if "rust" in oyun_adi.lower() else "",
+                baslangic=str(ham.get("start_at") or ""),
+                bitis=bitis,
+                hesap_bagli=True,
+                platform="kick",
+            )
+
+            for ch in ham.get("channels") or []:
+                login = str(ch.get("login") or "")
+                if not login:
+                    continue
+                ozet.izinli_kanallar.append({
+                    "id": str(ch.get("id") or ""),
+                    "login": login,
+                    "name": str(ch.get("name") or login),
+                })
+                if not ozet.kaynak_kanal_login:
+                    ozet.kaynak_kanal_id = str(ch.get("id") or "")
+                    ozet.kaynak_kanal_login = login
+                    ozet.kaynak_kanal_adi = str(ch.get("name") or login)
+            ozet.streamer_drop = bool(ozet.izinli_kanallar)
+
+            ilerleme = int(ham.get("progress_units") or 0)
+            for odul in oduller:
+                gereken = int(odul.get("required_minutes") or 0)
+                drop = DropBilgisi(
+                    drop_id=str(odul.get("id") or ""),
+                    drop_adi=str(odul.get("name") or "Kick Drop"),
+                    kampanya_adi=ozet.kampanya_adi,
+                    oyun_adi=oyun_adi,
+                    gereken_dakika=gereken,
+                    mevcut_dakika=min(ilerleme, gereken),
+                    talep_edilebilir=bool(not odul.get("claimed") and ilerleme >= gereken),
+                    talep_id=str(odul.get("id") or ""),
+                    talep_edildi=bool(odul.get("claimed")),
+                    platform="kick",
+                )
+                if eski_hafiza:
+                    eski = eski_hafiza.get(drop.drop_id)
+                    if eski and eski.mevcut_dakika > drop.mevcut_dakika:
+                        drop.mevcut_dakika = eski.mevcut_dakika
+                ozet.droplar.append(drop)
+
+            sonuclar.append(ozet)
+            bilinen_ids.add(kampanya_id)
+
+    def _cache_yukle(self) -> None:
+        """Yerel önbellekten kampanya verilerini yükler."""
+        if self._cache_dosyasi.exists():
+            try:
+                with open(self._cache_dosyasi, "r", encoding="utf-8") as f:
+                    cache_veri = json.load(f)
+                self.bildirilen_kesif_ids = set(cache_veri.get("kesif_ids", []))
+                self.alinan_benefit_idleri = set(cache_veri.get("alinan_benefit_idleri", []))
+                self.alinan_isimler = set(cache_veri.get("alinan_isimler", []))
+                self.manuel_alinanlar = set(cache_veri.get("manuel_alinanlar", []))
+                self.tur_override = dict(cache_veri.get("tur_override", {}))
+                self._log(f"Önbellek yüklendi: {len(cache_veri.get('kampanyalar', []))} kampanya")
+            except Exception as e:
+                self._log(f"Önbellek yükleme hatası: {e}")
+
+    def _cache_kaydet(self) -> None:
+        """Mevcut kampanyaları yerel önbelleğe kaydeder."""
+        try:
+            cache_veri = {
+                "kesif_ids": list(self.bildirilen_kesif_ids),
+                "alinan_benefit_idleri": sorted(self.alinan_benefit_idleri),
+                "alinan_isimler": sorted(self.alinan_isimler),
+                "manuel_alinanlar": sorted(self.manuel_alinanlar),
+                "tur_override": self.tur_override,
+                "kampanyalar": [
+                    {
+                        "kampanya_id": k.kampanya_id,
+                        "kampanya_adi": k.kampanya_adi,
+                        "oyun_adi": k.oyun_adi,
+                        "oyun_slug": k.oyun_slug,
+                        "oyun_id": k.oyun_id,
+                        "baslangic": k.baslangic,
+                        "bitis": k.bitis,
+                        "hesap_bagli": k.hesap_bagli,
+                        "streamer_drop": k.streamer_drop,
+                        "kaynak_kanal_id": k.kaynak_kanal_id,
+                        "kaynak_kanal_login": k.kaynak_kanal_login,
+                        "kaynak_kanal_adi": k.kaynak_kanal_adi,
+                        "izinli_kanallar": k.izinli_kanallar,
+                        "droplar": [
+                            {
+                                "drop_id": d.drop_id,
+                                "drop_adi": d.drop_adi,
+                                "kampanya_adi": d.kampanya_adi,
+                                "oyun_adi": d.oyun_adi,
+                                "gereken_dakika": d.gereken_dakika,
+                                "mevcut_dakika": d.mevcut_dakika,
+                                "talep_edilebilir": d.talep_edilebilir,
+                                "talep_id": d.talep_id,
+                                "talep_edildi": d.talep_edildi,
+                                "izlenen_saniye": d.izlenen_saniye,
+                                "benefit_idleri": d.benefit_idleri,
+                            }
+                            for d in k.droplar
+                        ],
+                    }
+                    for k in self.kampanyalar
+                ],
+            }
+            with open(self._cache_dosyasi, "w", encoding="utf-8") as f:
+                json.dump(cache_veri, f, indent=2, ensure_ascii=False)
+        except Exception as e:
+            self._log(f"Önbellek kaydetme hatası: {e}")
+
+    def _cache_kampanyalari_olustur(self, cache_kampanyalar: list[dict]) -> list[KampanyaOzet]:
+        """Önbellek verisinden KampanyaOzet nesneleri oluşturur."""
+        sonuclar = []
+        for k in cache_kampanyalar:
+            ozet = KampanyaOzet(
+                kampanya_id=k["kampanya_id"],
+                kampanya_adi=k["kampanya_adi"],
+                oyun_adi=k["oyun_adi"],
+                oyun_slug=k["oyun_slug"],
+                oyun_id=k["oyun_id"],
+                baslangic=k["baslangic"],
+                bitis=k["bitis"],
+                hesap_bagli=k["hesap_bagli"],
+                streamer_drop=k["streamer_drop"],
+                kaynak_kanal_id=k["kaynak_kanal_id"],
+                kaynak_kanal_login=k["kaynak_kanal_login"],
+                kaynak_kanal_adi=k["kaynak_kanal_adi"],
+                izinli_kanallar=k["izinli_kanallar"],
+            )
+            for d in k["droplar"]:
+                drop = DropBilgisi(
+                    drop_id=d["drop_id"],
+                    drop_adi=d["drop_adi"],
+                    kampanya_adi=d["kampanya_adi"],
+                    oyun_adi=d["oyun_adi"],
+                    gereken_dakika=d["gereken_dakika"],
+                    mevcut_dakika=d["mevcut_dakika"],
+                    talep_edilebilir=d["talep_edilebilir"],
+                    talep_id=d["talep_id"],
+                    talep_edildi=d["talep_edildi"],
+                )
+                drop.izlenen_saniye = d.get("izlenen_saniye", 0)
+                drop.benefit_idleri = d.get("benefit_idleri", [])
+                ozet.droplar.append(drop)
+            sonuclar.append(ozet)
+        return sonuclar
+
+    def _log(self, mesaj: str) -> None:
+        logger.info(mesaj)
+        if self._log_cb:
+            self._log_cb(mesaj)
+
+    def _ilerleme_guncelle(self, yuzde: float, metin: str) -> None:
+        if self._ilerleme_cb:
+            self._ilerleme_cb(yuzde, metin)
+
+    def _kanal_guncelle(self, metin: str) -> None:
+        if self._kanal_cb:
+            self._kanal_cb(metin)
+
+    def _canli_isaretle(self, kampanya_id: str, canli: bool) -> None:
+        self.canli_durum[kampanya_id] = (canli, time.monotonic())
+
+    def canli_mi(self, kampanya_id: str) -> Optional[bool]:
+        """Kampanyanın izinli kanalları son 10 dk içinde kontrol edildiyse canlı/değil, yoksa None."""
+        kayit = self.canli_durum.get(kampanya_id)
+        if not kayit or time.monotonic() - kayit[1] > 600:
+            return None
+        return kayit[0]
+
+    @staticmethod
+    def _manuel_anahtar(kamp: "KampanyaOzet", drop: "DropBilgisi") -> str:
+        return f"{kamp.kampanya_adi.strip().lower()}|{(kamp.kaynak_kanal_login or '').lower()}|{drop.drop_adi.strip().lower()}"
+
+    def _alinanlari_isaretle(self, kampanyalar: list["KampanyaOzet"]) -> None:
+        """Hesapta alınmış (benefit id / ödül adı) veya elle işaretlenmiş drop'ları 'alındı' yapar."""
+        for k in kampanyalar:
+            for d in k.droplar:
+                if d.talep_edildi:
+                    continue
+                id_eslesti = bool(d.benefit_idleri) and all(
+                    b in self.alinan_benefit_idleri for b in d.benefit_idleri
+                )
+                gercek_id = any(_UUID_RE.match(b) for b in d.benefit_idleri)
+                # Gerçek benefit id'si olan drop'ta ad eşleşmesi yanlış gizlemeye yol açabilir; sadece id'ye güven
+                isim_eslesti = (not gercek_id) and d.drop_adi.strip().lower() in self.alinan_isimler
+                manuel = self._manuel_anahtar(k, d) in self.manuel_alinanlar
+                if id_eslesti or isim_eslesti or manuel:
+                    d.talep_edildi = True
+                    d.talep_edilebilir = False
+
+    def alindi_isaretle(self, kampanya_adi: str, kanal_login: str, drop_adi: str) -> None:
+        """Elle 'alındı' işaretle; kalıcıdır ve tablodan gizler."""
+        self.manuel_alinanlar.add(f"{kampanya_adi.strip().lower()}|{(kanal_login or '').lower()}|{drop_adi.strip().lower()}")
+        self._alinanlari_isaretle(self.kampanyalar)
+        self._cache_kaydet()
+        if self._kampanya_cb:
+            self._kampanya_cb(self.kampanyalar)
+
+    def _turleri_uygula(self, kampanyalar: list["KampanyaOzet"]) -> None:
+        """Elle verilen Genel/Streamer seçimlerini kampanyalara uygular."""
+        for k in kampanyalar:
+            tur = self.tur_override.get(k.kampanya_adi.strip().lower())
+            if tur == "genel":
+                k.streamer_drop = False
+                k.izinli_kanallar = []
+                k.kaynak_kanal_id = k.kaynak_kanal_login = k.kaynak_kanal_adi = ""
+            elif tur == "streamer":
+                k.streamer_drop = True
+
+    def tur_isaretle(self, kampanya_adi: str, tur: str) -> None:
+        """Kampanyayı elle 'genel' veya 'streamer' olarak işaretler (kalıcı)."""
+        self.tur_override[kampanya_adi.strip().lower()] = tur
+        self._turleri_uygula(self.kampanyalar)
+        self._cache_kaydet()
+        if self._kampanya_cb:
+            self._kampanya_cb(self.kampanyalar)
+
+    def isaretleri_sifirla(self) -> None:
+        """Elle yapılan 'alındı' ve Genel/Streamer işaretlerini temizler."""
+        self.manuel_alinanlar.clear()
+        self.tur_override.clear()
+        self._log("Elle alındı işaretleri sıfırlandı. Kampanyaları yenileyin.")
+        self._cache_kaydet()
+
+    async def kampanyalari_yukle(self, sessiz: bool = False) -> list[KampanyaOzet]:
+        """Aynı anda tek yükleme çalışır; sürerken gelen çağrılar bitmesini bekler."""
+        if self._yukleme_kilidi.locked():
+            if not sessiz:
+                self._log("Kampanya yüklemesi zaten sürüyor, sonucu bekleniyor...")
+            async with self._yukleme_kilidi:
+                pass
+            return self.kampanyalar
+        async with self._yukleme_kilidi:
+            return await self._kampanyalari_yukle_ic(sessiz)
+
+    async def _kampanyalari_yukle_ic(self, sessiz: bool = False) -> list[KampanyaOzet]:
+        """Twitch'ten kampanya ve drop bilgilerini çeker.
+        Inventory + ViewerDropsDashboard + AvailableDrops ile calisir.
+        Hafızadaki kampanyalar (offline olsa bile) korunur.
+        Önbellek (cache) kullanarak offline yayıncılar da listelenir."""
+        if not sessiz:
+            self._log("Kampanyalar yükleniyor...")
+
+        # Önbellekten kampanyaları yükle
+        cache_kampanyalar = self._cache_kampanyalari_olustur(
+            self._cache_veri_okuma().get("kampanyalar", [])
+        )
+        # Sadece ilk açılışta (liste boşken) önbellekle doldur. Her yenilemede eklemek
+        # yükleme sürerken tabloda kampanyaların ikiye katlanmasına yol açıyordu.
+        if not self.kampanyalar:
+            self.kampanyalar = list(cache_kampanyalar)
+
+        envanter: dict = {}
+        tum_kampanyalar: list = []
+        if self.api is not None:
+            envanter = await self.api.envanter_getir()
+            # Dashboard integrity check'e takılıyorsa her 30 sn'de tekrar denemek yerine 10 dk bekle
+            if time.monotonic() >= self._dashboard_atla_bitis:
+                tum_kampanyalar = await self.api.tum_kampanyalari_getir()
+                if tum_kampanyalar:
+                    self._dashboard_bos_loglandi = False
+                else:
+                    self._dashboard_atla_bitis = time.monotonic() + 600
+                    if not self._dashboard_bos_loglandi:
+                        self._log("ViewerDropsDashboard boş döndü (integrity check); yerel Facepunch veritabanı kullanılacak, 10 dk sonra tekrar denenecek.")
+                        self._dashboard_bos_loglandi = True
+
+        # Yerel facepunch_campaigns.json her zaman birleştirilir (offline yayıncılar için);
+        # aynı id varsa API'den gelen veri önceliklidir.
+        tum_kampanyalar = list(tum_kampanyalar or [])
+        api_idleri = {k.get("id") for k in tum_kampanyalar if isinstance(k, dict)}
+        for k in self._facepunch_kampanyalari_yukle():
+            kid = k.get("id") or k.get("campaign_id")
+            if kid and kid not in api_idleri:
+                tum_kampanyalar.append(k)
+
+        # Hem API hem yerel dosyadan gelen listeyi normalize et ve None/geçersiz elemanları temizle
+        tum_kampanyalar = [
+            k for k in self._facepunch_verisi_normalize(tum_kampanyalar or [])
+            if isinstance(k, dict) and k.get("id")
+        ]
+
+        sonuclar: list[KampanyaOzet] = []
+        bilinen_ids: set[str] = set()
+        envanter_ilklenen: dict[str, dict] = {}
+
+        # Hesabın daha önce aldığı (claim edilmiş) ödüller: Inventory > gameEventDrops
+        if envanter:
+            olaylar = envanter.get("gameEventDrops")
+            for e in olaylar or []:
+                if isinstance(e, dict):
+                    if e.get("id"):
+                        self.alinan_benefit_idleri.add(e["id"])
+                    if e.get("name"):
+                        self.alinan_isimler.add(str(e["name"]).strip().lower())
+            if olaylar is not None and len(olaylar) == self._son_alinan_sayi:
+                pass
+            elif not sessiz or olaylar is not None:
+                self._son_alinan_sayi = len(olaylar) if olaylar is not None else self._son_alinan_sayi
+                if olaylar is None:
+                    self._log("Envanter yanıtında gameEventDrops alanı yok; alınanları sağ tık > 'Alındı olarak işaretle' ile gizleyebilirsin.")
+                else:
+                    ornek = ", ".join(str(e.get("name")) for e in olaylar[:3] if isinstance(e, dict))
+                    self._log(f"Hesapta daha önce alınmış {len(olaylar)} ödül bulundu. {('Örnek: ' + ornek) if ornek else ''}")
+
+        if envanter:
+            ilerleyen = envanter.get("dropCampaignsInProgress") or []
+            if not sessiz:
+                self._log(f"Envanterden {len(ilerleyen)} devam eden kampanya bulundu.")
+            for k in ilerleyen:
+                envanter_ilklenen[k["id"]] = k
+
+        # Tum kampanya ID'lerini bir set olarak topla
+        tum_ids = set()
+        for k in envanter_ilklenen.values():
+            tum_ids.add(k["id"])
+        for k in tum_kampanyalar:
+            if isinstance(k, dict) and k.get("id"):
+                tum_ids.add(k["id"])
+
+        # Hafızadaki (daha önce keşfedilmiş) kampanyaları koru
+        hafiza_kampanyalar: dict[str, KampanyaOzet] = {}
+        for k in self.kampanyalar:
+            if k.kampanya_id not in tum_ids:
+                hafiza_kampanyalar[k.kampanya_id] = k
+
+        # Hafızadaki mevcut drop ilerlemelerini topla (yenilemede 2/60 olan sürenin 0/60'a düşmemesi için)
+        eski_hafiza: dict[str, "DropBilgisi"] = {}
+        for k in self.kampanyalar:
+            for d in k.droplar:
+                if d.drop_id:
+                    eski_hafiza[d.drop_id] = d
+                eski_hafiza[f"{k.kampanya_adi.strip().lower()}|{d.drop_adi.strip().lower()}"] = d
+        if self.aktif_drop:
+            if self.aktif_drop.drop_id:
+                eski_hafiza[self.aktif_drop.drop_id] = self.aktif_drop
+            eski_hafiza[f"{self.aktif_drop.kampanya_adi.strip().lower()}|{self.aktif_drop.drop_adi.strip().lower()}"] = self.aktif_drop
+        self._eski_hafiza = eski_hafiza
+
+        # Önce envanterden (devam eden) kampanyaları işle
+        for kamp_id, kamp in envanter_ilklenen.items():
+            oyun = kamp.get("game")
+            if oyun is None:
+                continue
+
+            oyun_adi = oyun.get("displayName", oyun.get("name", "Bilinmiyor"))
+            oyun_id = str(oyun.get("id", ""))
+            oyun_slug = oyun.get("slug", "")
+
+            bagli = True
+            self_data = kamp.get("self")
+            if self_data:
+                bagli = self_data.get("isAccountConnected", True)
+
+            ozet = KampanyaOzet(
+                kampanya_id=kamp["id"],
+                kampanya_adi=kamp.get("name", ""),
+                oyun_adi=oyun_adi,
+                oyun_slug=oyun_slug,
+                oyun_id=oyun_id,
+                baslangic=kamp.get("startAt", ""),
+                bitis=kamp.get("endAt", ""),
+                hesap_bagli=bagli,
+            )
+
+            allow_data = kamp.get("allow") or {}
+            channels = allow_data.get("channels") or []
+            if channels:
+                ozet.streamer_drop = True
+                for ch in channels:
+                    ch_id = str(ch.get("id", ""))
+                    ch_login = ch.get("name", "")
+                    if ch_login:
+                        ozet.izinli_kanallar.append({"id": ch_id, "login": ch_login, "name": ch_login})
+                        if not ozet.kaynak_kanal_login:
+                            ozet.kaynak_kanal_id = ch_id
+                            ozet.kaynak_kanal_login = ch_login
+                            ozet.kaynak_kanal_adi = ch_login
+
+            drop_listesi_raw = kamp.get("timeBasedDrops") or []
+            for drop_raw in drop_listesi_raw:
+                self._drop_parse_et(drop_raw, ozet, oyun_adi, eski_hafiza=eski_hafiza)
+
+            sonuclar.append(ozet)
+            bilinen_ids.add(kamp["id"])
+
+        # ViewerDropsDashboard'tan gelen (henüz izlenmemiş, offline) kampanyaları ekle
+        for kamp in tum_kampanyalar:
+            if not isinstance(kamp, dict):
+                continue
+            camp_id = kamp.get("id", "")
+            if not camp_id or camp_id in bilinen_ids:
+                continue
+
+            oyun = kamp.get("game")
+            if oyun is None:
+                continue
+
+            oyun_adi = oyun.get("displayName", oyun.get("name", "Bilinmiyor"))
+            oyun_id = str(oyun.get("id", ""))
+            oyun_slug = oyun.get("slug", "")
+
+            bagli = True
+            self_data = kamp.get("self")
+            if self_data:
+                bagli = self_data.get("isAccountConnected", True)
+
+            ozet = KampanyaOzet(
+                kampanya_id=camp_id,
+                kampanya_adi=kamp.get("name", ""),
+                oyun_adi=oyun_adi,
+                oyun_slug=oyun_slug,
+                oyun_id=oyun_id,
+                baslangic=kamp.get("startAt", ""),
+                bitis=kamp.get("endAt", ""),
+                hesap_bagli=bagli,
+            )
+
+            allow_data = kamp.get("allow") or {}
+            channels = allow_data.get("channels") or []
+            if channels:
+                ozet.streamer_drop = True
+                for ch in channels:
+                    ch_id = str(ch.get("id", ""))
+                    ch_login = ch.get("name", "")
+                    if ch_login:
+                        ozet.izinli_kanallar.append({"id": ch_id, "login": ch_login, "name": ch_login})
+                        if not ozet.kaynak_kanal_login:
+                            ozet.kaynak_kanal_id = ch_id
+                            ozet.kaynak_kanal_login = ch_login
+                            ozet.kaynak_kanal_adi = ch_login
+
+            # Drop'lar henüz izlenmediği için self edge olmayabilir
+            # Ama requiredMinutesWatched bilgisi varsa tabloda gösterelim
+            drop_listesi_raw = kamp.get("timeBasedDrops") or []
+            valid_drops = [
+                d for d in drop_listesi_raw
+                if d.get("requiredSubs", 0) == 0 and d.get("requiredMinutesWatched", 0) > 0
+            ]
+            for drop_raw in valid_drops:
+                self._drop_parse_et(drop_raw, ozet, oyun_adi, eski_hafiza=eski_hafiza)
+
+            sonuclar.append(ozet)
+            bilinen_ids.add(camp_id)
+
+        # Kick kampanyaları (Kick hesabı bağlıysa)
+        await self._kick_kampanyalari_ekle(sonuclar, bilinen_ids, eski_hafiza)
+
+        # Canli kanal taraması ile yeni streamer droplarini kesfet
+        # Kanal taraması pahalı: sessiz (otomatik) yenilemelerde en fazla 5 dk'da bir yapılır.
+        # Daha önce keşfedilenler hafızadan korunur; elle yenilemede her zaman taranır.
+        if self.api is not None and (not sessiz or time.monotonic() - self._son_tarama >= 300):
+            if not sessiz:
+                self._log("Canli kanallardan yeni kampanyalar kesfediliyor...")
+            await self._kanallardan_kesfet(sonuclar, bilinen_ids, sessiz=sessiz)
+            self._son_tarama = time.monotonic()
+
+        # Hafızadaki (offline olsa bile) keşfedilmiş kampanyaları tabloya ekle
+        for kamp_id, kamp in hafiza_kampanyalar.items():
+            if kamp_id not in bilinen_ids:
+                sonuclar.append(kamp)
+                bilinen_ids.add(kamp_id)
+
+        self._alinanlari_isaretle(sonuclar + list(hafiza_kampanyalar.values()))
+        self._turleri_uygula(sonuclar + list(hafiza_kampanyalar.values()))
+
+        # Aynı kampanya + yayıncı çiftini tekilleştir (tarihi dolu olan kayıt öncelikli)
+        # ve süresi bitmiş kampanyaları ele.
+        simdi = datetime.now(timezone.utc)
+        def _kanal_seti(k: "KampanyaOzet") -> set[str]:
+            kanallar = {str(c.get("login") or c.get("name") or "").lower() for c in k.izinli_kanallar}
+            if k.kaynak_kanal_login:
+                kanallar.add(k.kaynak_kanal_login.lower())
+            kanallar.discard("")
+            return kanallar
+
+        def _kalite(k: "KampanyaOzet") -> tuple:
+            return (bool(k.bitis), len(_kanal_seti(k)), k.en_yuksek_ilerleme)
+
+        # Aynı adlı kampanyalarda yayıncı listeleri kesişiyorsa (ör. "fancyorb, ledoo" ile "ledoo")
+        # aynı kampanya sayılır: tek satıra indirilir, yayıncı listeleri birleştirilir.
+        gruplar: list[KampanyaOzet] = []
+        for k in sonuclar:
+            if k.bitis:
+                try:
+                    bitis_dt = datetime.fromisoformat(k.bitis.replace("Z", "+00:00"))
+                    # Kullanıcı offline olan streamer droplarını da görmek istediği için
+                    # streamer dropları veya yakın tarihli etkinlikleri silme
+                    if bitis_dt < simdi and not k.streamer_drop and (simdi - bitis_dt).total_seconds() > 86400 * 30:
+                        continue
+                except ValueError:
+                    pass
+            ad = k.kampanya_adi.strip().lower()
+            kanallar = _kanal_seti(k)
+            hedef = None
+            for g in gruplar:
+                if g.platform != k.platform:
+                    continue
+                gk = _kanal_seti(g)
+                ayni_ad = g.kampanya_adi.strip().lower() == ad
+                kanal_ortak = bool(kanallar & gk)
+                if ayni_ad:
+                    if (not kanallar and not gk) or kanal_ortak:
+                        hedef = g
+                        break
+                elif kanallar and gk and kanal_ortak and k.streamer_drop and g.streamer_drop:
+                    # Aynı yayıncıya ait streamer drop'ları, Twitch'teki kampanya adı
+                    # yerel veritabanındaki adla birebir aynı olmasa da tek satırda birleştir.
+                    hedef = g
+                    break
+            if hedef is None:
+                gruplar.append(k)
+                continue
+            # daha iyi kaydı tut, yayıncıları birleştir
+            iyi, diger = (k, hedef) if _kalite(k) > _kalite(hedef) else (hedef, k)
+            mevcut_loginler = {str(c.get("login") or c.get("name") or "").lower() for c in iyi.izinli_kanallar}
+            for c in diger.izinli_kanallar:
+                login = str(c.get("login") or c.get("name") or "").lower()
+                if login and login not in mevcut_loginler:
+                    iyi.izinli_kanallar.append(c)
+                    mevcut_loginler.add(login)
+            gruplar[gruplar.index(hedef)] = iyi
+        sonuclar = gruplar
+
+        if not sonuclar and not sessiz:
+            self._log("Hiç kampanya bulunamadı.")
+
+        self.kampanyalar = sonuclar
+
+        # Aktif drop referansını yeni oluşturulan kampanya listesiyle senkronize et (dakika korunur)
+        if self.aktif_drop:
+            guncel_aktif = self.drop_bul(self.aktif_drop.drop_id)
+            if guncel_aktif:
+                if self.aktif_drop.mevcut_dakika > guncel_aktif.mevcut_dakika:
+                    guncel_aktif.mevcut_dakika = self.aktif_drop.mevcut_dakika
+                    guncel_aktif.izlenen_saniye = self.aktif_drop.izlenen_saniye
+                self.aktif_drop = guncel_aktif
+        if not sessiz:
+            self._log(f"{len(sonuclar)} kampanya bulundu.")
+        if self._kampanya_cb:
+            self._kampanya_cb(sonuclar)
+        
+        # Önbelleği güncelle ve kaydet
+        self._cache_kaydet()
+        return sonuclar
+
+    async def hizli_envanter_guncelle(self) -> None:
+        """Devam eden drop dakikalarını platformdan ve canlı drop oturumundan anında senkronize eder."""
+        try:
+            # 1. Öncelik: İzlenen kanalın canlı drop oturumunu anlık (0 gecikme) kontrol et (Twitch)
+            if (
+                self.api is not None
+                and self.izlenen_kanal
+                and self.izlenen_kanal.kanal_id
+                and self.izlenen_kanal.platform != "kick"
+            ):
+                try:
+                    oturum_bilgi = await self.api.drop_ilerlemesi(self.izlenen_kanal.kanal_id)
+                    if oturum_bilgi and isinstance(oturum_bilgi, dict):
+                        d_id = oturum_bilgi.get("dropID")
+                        dakika = oturum_bilgi.get("currentMinutesWatched", 0)
+                        target_drop = self.drop_bul(d_id) if d_id else self.aktif_drop
+                        if target_drop and dakika > target_drop.mevcut_dakika:
+                            target_drop.mevcut_dakika = dakika
+                            target_drop.izlenen_saniye = 0
+                            if target_drop.mevcut_dakika >= target_drop.gereken_dakika and target_drop.gereken_dakika > 0:
+                                target_drop.talep_edilebilir = not target_drop.talep_edildi
+                except Exception as e:
+                    logger.debug(f"Canlı oturum kontrol hatası: {e}")
+
+            # 2. Tüm drop kampanyalarını Twitch envanterinden hızlıca güncelle
+            if self.api is not None:
+                envanter = await self.api.envanter_getir()
+                if envanter:
+                    ilerleyen = envanter.get("dropCampaignsInProgress") or []
+                    for kamp_raw in ilerleyen:
+                        drops_raw = kamp_raw.get("timeBasedDrops") or []
+                        for d_raw in drops_raw:
+                            d_id = d_raw.get("id")
+                            self_edge = d_raw.get("self")
+                            if self_edge and d_id:
+                                dakika = self_edge.get("currentMinutesWatched", 0)
+                                is_claimed = self_edge.get("isClaimed", False)
+                                drop_inst_id = self_edge.get("dropInstanceID")
+
+                                target_drop = self.drop_bul(d_id)
+                                if target_drop:
+                                    if dakika > target_drop.mevcut_dakika:
+                                        target_drop.mevcut_dakika = dakika
+                                        target_drop.izlenen_saniye = 0
+                                    if is_claimed:
+                                        target_drop.talep_edildi = True
+                                    if drop_inst_id:
+                                        target_drop.talep_id = drop_inst_id
+                                    if target_drop.mevcut_dakika >= target_drop.gereken_dakika and target_drop.gereken_dakika > 0:
+                                        target_drop.talep_edilebilir = not target_drop.talep_edildi
+
+            # 3. Kick ilerlemelerini senkronize et
+            if self.kick_api is not None:
+                await self._kick_ilerleme_guncelle()
+        except Exception as e:
+            logger.debug(f"Hızlı envanter güncelleme hatası: {e}")
+
+    async def _kick_ilerleme_guncelle(self) -> None:
+        """Kick drop ilerlemelerini /drops/progress'ten çekip yerel droplara işler."""
+        if self.kick_api is None:
+            return
+        try:
+            ilerlemeler = await self.kick_api.ilerleme_getir()
+        except Exception as e:
+            logger.debug(f"Kick ilerleme hatası: {e}")
+            return
+        for kamp_raw in ilerlemeler:
+            ilerleme = int(kamp_raw.get("progress_units") or 0)
+            kamp_id = kamp_raw.get("id")
+            for reward in kamp_raw.get("rewards") or []:
+                d_id = reward.get("id")
+                if not d_id:
+                    continue
+                target_drop = self.drop_bul(d_id)
+                if not target_drop:
+                    continue
+                if ilerleme > target_drop.mevcut_dakika:
+                    target_drop.mevcut_dakika = ilerleme
+                    target_drop.izlenen_saniye = 0
+                if reward.get("claimed"):
+                    target_drop.talep_edildi = True
+                    target_drop.talep_edilebilir = False
+                elif target_drop.mevcut_dakika >= target_drop.gereken_dakika and target_drop.gereken_dakika > 0:
+                    target_drop.talep_edilebilir = True
+
+    async def tum_droplari_talep_et(self, zorla_log: bool = False) -> None:
+        """Tüm talep edilebilir durumdaki veya tamamlanmış olan drop'ları talep eder."""
+        for kamp in self.kampanyalar:
+            for drop in kamp.droplar:
+                if (drop.talep_edilebilir or (drop.mevcut_dakika >= drop.gereken_dakika and drop.gereken_dakika > 0)) and not drop.talep_edildi:
+                    if kamp.platform == "kick" or drop.platform == "kick":
+                        if self.kick_api is None:
+                            continue
+                        if zorla_log or not getattr(drop, "_integrity_loglandi", False):
+                            self._log(f"Kick drop talep ediliyor: {drop.drop_adi} ({kamp.kampanya_adi})")
+                        sonuc = await self.kick_api.drop_talep_et(kamp.kampanya_id, drop.talep_id or drop.drop_id)
+                        if sonuc:
+                            drop.talep_edildi = True
+                            drop.talep_edilebilir = False
+                            self._log(f"Kick drop başarıyla talep edildi: {drop.drop_adi}")
+                        else:
+                            setattr(drop, "_integrity_loglandi", True)
+                            self._log(f"Kick drop talep edilemedi: {drop.drop_adi}")
+                        continue
+
+                    claim_id = drop.talep_id
+                    if not claim_id and self.api is not None and self.api.kullanici_id:
+                        claim_id = f"{self.api.kullanici_id}#{kamp.kampanya_id}#{drop.drop_id}"
+
+                    if claim_id and self.api is not None:
+                        if zorla_log or not getattr(drop, "_integrity_loglandi", False):
+                            self._log(f"Drop talep ediliyor: {drop.drop_adi} ({kamp.kampanya_adi})")
+                        sonuc = await self.api.drop_talep_et(claim_id)
+                        if sonuc == "INTEGRITY_REQUIRED":
+                            drop.talep_edilebilir = True
+                            if zorla_log or not getattr(drop, "_integrity_loglandi", False):
+                                setattr(drop, "_integrity_loglandi", True)
+                                self._log(f"{drop.drop_adi} (%100 tamamlandı!) Twitch bot koruması (integrity) nedeniyle otomatik alınamadı.")
+                                self._log("Lütfen https://www.twitch.tv/drops/inventory adresinden 'Şimdi Al' butonuna basın.")
+                        elif sonuc is True:
+                            drop.talep_edildi = True
+                            drop.talep_edilebilir = False
+                            self._log(f"Drop başarıyla talep edildi: {drop.drop_adi}")
+                        else:
+                            if zorla_log or not getattr(drop, "_integrity_loglandi", False):
+                                setattr(drop, "_integrity_loglandi", True)
+                                self._log(f"Drop talep edilemedi (önceden alınmış veya kısıtlı): {drop.drop_adi}")
+
+    def _drop_parse_et(
+        self,
+        drop_raw: dict[str, Any],
+        ozet: "KampanyaOzet",
+        oyun_adi: str,
+        eski_hafiza: Optional[dict[str, "DropBilgisi"]] = None,
+    ) -> None:
+        mevcut = 0
+        talep_id = None
+        talep_edildi = False
+        talep_edilebilir = False
+
+        self_edge = drop_raw.get("self")
+        if self_edge:
+            mevcut = self_edge.get("currentMinutesWatched", 0)
+            talep_id = self_edge.get("dropInstanceID")
+            talep_edildi = self_edge.get("isClaimed", False)
+
+        gereken = drop_raw.get("requiredMinutesWatched", 0)
+
+        benefits = drop_raw.get("benefitEdges") or []
+        drop_adi = drop_raw.get("name", "")
+        if not drop_adi and benefits:
+            isimler = [b.get("benefit", {}).get("name", "") for b in benefits]
+            drop_adi = ", ".join(filter(None, isimler)) or "Bilinmeyen Drop"
+
+        drop_id = drop_raw.get("id", "")
+        izlenen_saniye = 0
+
+        # Kampanya yenilendiğinde sürenin (ör. 2/60 iken 0/60) bozulmaması için
+        # API henüz ilerlemeyi yansıtmadıysa veya 0 döndürdüyse hafızadaki dakikayı koru
+        if eski_hafiza:
+            eski = eski_hafiza.get(drop_id) or eski_hafiza.get(f"{ozet.kampanya_adi.strip().lower()}|{drop_adi.strip().lower()}")
+            if eski:
+                if eski.mevcut_dakika > mevcut:
+                    mevcut = eski.mevcut_dakika
+                    izlenen_saniye = eski.izlenen_saniye
+                elif eski.mevcut_dakika == mevcut:
+                    izlenen_saniye = max(izlenen_saniye, eski.izlenen_saniye)
+                if eski.talep_edilebilir:
+                    talep_edilebilir = True
+                if eski.talep_edildi:
+                    talep_edildi = True
+                if not talep_id and eski.talep_id:
+                    talep_id = eski.talep_id
+
+        if not talep_edildi and mevcut >= gereken and gereken > 0:
+            talep_edilebilir = True
+
+        ozet.droplar.append(DropBilgisi(
+            drop_id=drop_id,
+            drop_adi=drop_adi,
+            kampanya_adi=ozet.kampanya_adi,
+            oyun_adi=oyun_adi,
+            gereken_dakika=gereken,
+            mevcut_dakika=mevcut,
+            talep_edilebilir=talep_edilebilir,
+            talep_id=talep_id,
+            talep_edildi=talep_edildi,
+            izlenen_saniye=izlenen_saniye,
+            benefit_idleri=[
+                b.get("benefit", {}).get("id") for b in benefits
+                if b.get("benefit", {}).get("id")
+            ],
+        ))
+
+    def _tohum_kanallar(self) -> list[str]:
+        """kanallar.txt içindeki yayıncıları okur (satır başına bir kanal adı veya twitch.tv bağlantısı)."""
+        adaylar = [uygulama_klasoru() / "kanallar.txt"]
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            adaylar.append(Path(meipass) / "kanallar.txt")
+        for yol in adaylar:
+            try:
+                if yol.exists():
+                    sonuc: list[str] = []
+                    for satir in yol.read_text(encoding="utf-8").splitlines():
+                        satir = satir.split("#", 1)[0].strip().rstrip("/")
+                        if satir:
+                            login = satir.split("/")[-1].lower()
+                            if login and login not in sonuc:
+                                sonuc.append(login)
+                    return sonuc
+            except OSError:
+                continue
+        return []
+
+    async def _tohum_node(self, login: str) -> Optional[dict]:
+        """Bir kanal adından, kanal_droplari için gereken 'node' yapısını üretir (kanal çevrimdışı olabilir)."""
+        kid = self._kanal_id_onbellek.get(login)
+        if not kid:
+            try:
+                bilgi = await self.api.kanal_bilgisi(login)
+            except Exception:
+                return None
+            if not bilgi or not bilgi.get("id"):
+                return None
+            kid = str(bilgi["id"])
+            self._kanal_id_onbellek[login] = kid
+        return {"broadcaster": {"id": kid, "login": login, "displayName": login}}
+
+    async def _kanallardan_kesfet(
+        self, sonuclar: list["KampanyaOzet"], bilinen_ids: set[str], sessiz: bool = False
+    ) -> None:
+        """Canli kanallardan AvailableDrops ile yeni kampanyalari kesfeder.
+        Inventory'de gorunnmeyen streamer-specific drop'lari bu sekilde bulur."""
+        oyun_sluglar: set[str] = {"rust"}
+        oyun_bilgi: dict[str, tuple[str, str]] = {"rust": ("Rust", "263490")}
+        for k in sonuclar:
+            if k.oyun_slug:
+                oyun_sluglar.add(k.oyun_slug)
+                oyun_bilgi[k.oyun_slug] = (k.oyun_adi, k.oyun_id)
+
+        if not oyun_sluglar:
+            return
+
+        taranan_kanal = 0
+        bulunan_yeni = 0
+        kesif_idler: set[str] = set()
+        kesif_sayac: dict[str, int] = {}
+        atlananlar: dict[str, str] = {}
+
+        for slug in list(oyun_sluglar):
+            try:
+                kanallar = await self.api.canli_kanallar(slug, limit=60)
+            except Exception as e:
+                if not sessiz:
+                    self._log(f"Canlı kanal çekme hatası ({slug}): {e}")
+                continue
+
+            sem = asyncio.Semaphore(5)
+
+            # kanallar.txt'deki yayıncılar çevrimdışı olsa da taranır (streamer drop'ları böyle bulunur)
+            if slug == "rust":
+                var_olan = {str((n.get("broadcaster") or {}).get("login", "")).lower() for n in kanallar}
+                tohumlar = [l for l in self._tohum_kanallar() if l not in var_olan]
+                if tohumlar:
+                    async def _coz(l: str):
+                        async with sem:
+                            return await self._tohum_node(l)
+                    kanallar = list(kanallar) + [n for n in await asyncio.gather(*[_coz(l) for l in tohumlar]) if n]
+
+            async def _kanal_getir(node: dict):
+                broadcaster = node.get("broadcaster")
+                if not broadcaster or not broadcaster.get("id"):
+                    return node, None
+                async with sem:
+                    try:
+                        return node, await self.api.kanal_droplari(str(broadcaster["id"]))
+                    except Exception as e:
+                        if not sessiz:
+                            self._log(f"AvailableDrops hatası ({broadcaster.get('login', '')}): {e}")
+                        return node, None
+
+            # 30 kanalı tek tek beklemek ~8 sn sürüyordu; 5'li paralel çekiyoruz
+            for node, kampanyalar in await asyncio.gather(*[_kanal_getir(n) for n in kanallar]):
+                if kampanyalar is None:
+                    continue
+                broadcaster = node["broadcaster"]
+                kanal_id = str(broadcaster.get("id", ""))
+                kanal_login = broadcaster.get("login", "")
+
+                taranan_kanal += 1
+
+                for camp in kampanyalar:
+                    camp_id = camp.get("id", "")
+                    if not camp_id:
+                        continue
+
+                    # Oyun bilgisi yoksa veya sub-badge / abonelik kampanyasıysa atla
+                    oyun_data = camp.get("game") or {}
+                    if not oyun_data or not (oyun_data.get("id") or oyun_data.get("name")):
+                        atlananlar.setdefault(camp.get("name") or camp_id, "oyun bilgisi yok")
+                        continue
+
+                    time_drops = camp.get("timeBasedDrops") or []
+                    valid_time_drops = [
+                        d for d in time_drops
+                        if d.get("requiredSubs", 0) == 0 and d.get("requiredMinutesWatched", 0) > 0
+                    ]
+                    if not valid_time_drops:
+                        atlananlar.setdefault(camp.get("name") or camp_id, "süreye bağlı drop yok (abonelik/rozet kampanyası olabilir)")
+                        continue
+
+                    if camp_id in kesif_idler:
+                        kesif_sayac[camp_id] = kesif_sayac.get(camp_id, 0) + 1
+
+                    if camp_id in bilinen_ids:
+                        for existing_k in sonuclar:
+                            if existing_k.kampanya_id == camp_id:
+                                if existing_k.streamer_drop and not any(x["login"] == kanal_login for x in existing_k.izinli_kanallar):
+                                    existing_k.izinli_kanallar.append({
+                                        "id": kanal_id,
+                                        "login": kanal_login,
+                                        "name": broadcaster.get("displayName", kanal_login),
+                                    })
+                        continue
+
+                    camp_name = camp.get("name", "")
+
+                    c_oyun_adi = oyun_data.get("displayName", oyun_data.get("name", ""))
+                    c_oyun_id = str(oyun_data.get("id", ""))
+                    c_oyun_slug = oyun_data.get("slug", slug)
+
+                    if not c_oyun_adi:
+                        if slug in oyun_bilgi:
+                            c_oyun_adi, c_oyun_id = oyun_bilgi[slug]
+                        else:
+                            c_oyun_adi = slug
+
+                    ozet = KampanyaOzet(
+                        kampanya_id=camp_id,
+                        kampanya_adi=camp_name,
+                        oyun_adi=c_oyun_adi,
+                        oyun_slug=c_oyun_slug,
+                        oyun_id=c_oyun_id,
+                        baslangic=camp.get("startAt", ""),
+                        bitis=camp.get("endAt", ""),
+                        hesap_bagli=True,
+                        streamer_drop=True,
+                        kaynak_kanal_id=kanal_id,
+                        kaynak_kanal_login=kanal_login,
+                        kaynak_kanal_adi=broadcaster.get("displayName", kanal_login),
+                        izinli_kanallar=[{
+                            "id": kanal_id,
+                            "login": kanal_login,
+                            "name": broadcaster.get("displayName", kanal_login),
+                        }]
+                    )
+
+                    for drop_raw in valid_time_drops:
+                        self._drop_parse_et(drop_raw, ozet, c_oyun_adi, eski_hafiza=getattr(self, '_eski_hafiza', None))
+
+                    sonuclar.append(ozet)
+                    bilinen_ids.add(camp_id)
+                    kesif_idler.add(camp_id)
+                    kesif_sayac[camp_id] = 1
+                    bulunan_yeni += 1
+                    if camp_id not in self.bildirilen_kesif_ids:
+                        self.bildirilen_kesif_ids.add(camp_id)
+                        if not sessiz:
+                            self._log(f"Yeni kampanya keşfedildi: {camp_name} ({kanal_login} kanalında)")
+
+        # Taranan kanalların neredeyse hepsinde görünen kampanya belirli yayıncılara özel değil,
+        # genel drop'tur: izinli kanal listesini kaldır, herhangi bir canlı kanalda izlenebilsin.
+        for k in sonuclar:
+            if k.kampanya_id not in kesif_idler or not k.streamer_drop:
+                continue
+            sayi = kesif_sayac.get(k.kampanya_id, 0)
+            dakikalar = sorted(d.gereken_dakika for d in k.droplar)
+            # Genel drop'lar saat saat artan bir merdiven olur (60, 120, 180 ...)
+            merdiven = (len(dakikalar) >= 4 and len(set(dakikalar)) == len(dakikalar)
+                        and all(m % 60 == 0 for m in dakikalar))
+            if sayi >= 4 or merdiven:
+                k.streamer_drop = False
+                k.izinli_kanallar = []
+                k.kaynak_kanal_id = k.kaynak_kanal_login = k.kaynak_kanal_adi = ""
+                if not sessiz:
+                    neden = f"{sayi} kanalda göründü" if sayi >= 4 else "saat saat artan drop sırası var"
+                    self._log(f"'{k.kampanya_adi}' kampanyası genel drop olarak işaretlendi ({neden}).")
+
+        if not sessiz:
+            for ad, neden in atlananlar.items():
+                self._log(f"Atlanan kampanya: {ad} - {neden}")
+            self._log(f"Kanal taraması: {taranan_kanal} kanal tarandı, {bulunan_yeni} yeni kampanya bulundu.")
+
+    async def _canli_kanal_bul(self, kampanya: KampanyaOzet) -> Optional[KanalBilgisi]:
+        """Kampanyanın oyunu için canlı bir kanal bulur.
+        Streamer drop'ları için SADECE o kampanyaya izinli olan canlı kanalları kontrol eder."""
+
+        if kampanya.platform == "kick":
+            return await self._kick_canli_kanal_bul(kampanya)
+
+        if self.api is None:
+            return None
+
+        # 1. Streamer Drop ise: SADECE izinli kanalları denemeliyiz!
+        if kampanya.streamer_drop or kampanya.izinli_kanallar or kampanya.kaynak_kanal_login:
+            hedef_kanallar: list[dict[str, str]] = list(kampanya.izinli_kanallar)
+            if not hedef_kanallar and kampanya.kaynak_kanal_login:
+                hedef_kanallar = [{
+                    "id": kampanya.kaynak_kanal_id,
+                    "login": kampanya.kaynak_kanal_login,
+                    "name": kampanya.kaynak_kanal_adi or kampanya.kaynak_kanal_login
+                }]
+
+            for ch in hedef_kanallar:
+                ch_login = ch.get("login", "")
+                ch_id = ch.get("id", "")
+                ch_name = ch.get("name", ch_login)
+                if not ch_login:
+                    continue
+
+                bilgi = await self.api.kanal_bilgisi(ch_login)
+                if bilgi is not None and bilgi.get("stream") is not None:
+                    stream_data = bilgi["stream"]
+                    broadcast_settings = bilgi.get("broadcastSettings", {})
+                    oyun_data = broadcast_settings.get("game") or {}
+                    return KanalBilgisi(
+                        kanal_id=ch_id or str(bilgi.get("id", "")),
+                        kanal_login=ch_login,
+                        kanal_adi=ch_name,
+                        broadcast_id=str(stream_data.get("id", "")),
+                        oyun_adi=oyun_data.get("displayName", oyun_data.get("name", kampanya.oyun_adi)),
+                        oyun_id=str(oyun_data.get("id", kampanya.oyun_id)),
+                        izleyici_sayisi=stream_data.get("viewersCount", 0),
+                    )
+
+            # İzinli kanalların HİÇBİRİ canlı değilse: Streamer drop için canlı kanal yok demektir!
+            return None
+
+        # 2. General Drops ise (ACL yok): Herhangi canlı Rust kanalını izleyebiliriz!
+        slug = kampanya.oyun_slug or "rust"
+        if not slug:
+            slug_sonuc = await self.api.oyun_slug_bul(kampanya.oyun_adi)
+            if slug_sonuc:
+                slug = slug_sonuc
+                kampanya.oyun_slug = slug
+            else:
+                self._log(f"'{kampanya.oyun_adi}' icin slug bulunamadi.")
+                return None
+
+        # Drops etiketli ve filtresiz kanalları çek
+        kanallar = await self.api.canli_kanallar(slug, limit=60, sadece_drops=False)
+        if not kanallar:
+            return None
+
+        simdi_ts = time.monotonic()
+        aday_kanallar = []
+        for node in kanallar:
+            broadcaster = node.get("broadcaster")
+            if not broadcaster:
+                continue
+            kanal_login = broadcaster.get("login", "")
+            if not kanal_login or self.kara_liste.get(kanal_login.lower(), 0) > simdi_ts:
+                continue
+            aday_kanallar.append(node)
+
+        # Başlığında drops/drop geçenleri öne al
+        def _oncelik_puani(n: dict) -> tuple:
+            bcast = n.get("broadcaster") or {}
+            baslik = (n.get("title") or "").lower()
+            drop_var = "drop" in baslik
+            izleyici = n.get("viewersCount", 0)
+            return (drop_var, izleyici)
+
+        aday_kanallar.sort(key=_oncelik_puani, reverse=True)
+
+        for node in aday_kanallar:
+            broadcaster = node.get("broadcaster")
+            if not broadcaster:
+                continue
+            kanal_login = broadcaster.get("login", "")
+            if not kanal_login:
+                continue
+
+            bilgi = await self.api.kanal_bilgisi(kanal_login)
+            if bilgi is None or bilgi.get("stream") is None:
+                continue
+
+            stream_data = bilgi["stream"]
+            broadcast_settings = bilgi.get("broadcastSettings", {})
+            oyun_data = broadcast_settings.get("game") or {}
+
+            return KanalBilgisi(
+                kanal_id=str(broadcaster.get("id", "")),
+                kanal_login=kanal_login,
+                kanal_adi=broadcaster.get("displayName", kanal_login),
+                broadcast_id=str(stream_data.get("id", "")),
+                oyun_adi=oyun_data.get("displayName", oyun_data.get("name", kampanya.oyun_adi)),
+                oyun_id=str(oyun_data.get("id", kampanya.oyun_id)),
+                izleyici_sayisi=stream_data.get("viewersCount", 0),
+            )
+
+        return None
+
+    async def _kick_canli_kanal_bul(self, kampanya: KampanyaOzet) -> Optional[KanalBilgisi]:
+        """Kick kampanyası için canlı bir kanal bulur."""
+        if self.kick_api is None:
+            return None
+
+        adaylar = list(kampanya.izinli_kanallar)
+        if not adaylar and kampanya.kaynak_kanal_login:
+            adaylar = [{
+                "id": kampanya.kaynak_kanal_id,
+                "login": kampanya.kaynak_kanal_login,
+                "name": kampanya.kaynak_kanal_adi or kampanya.kaynak_kanal_login,
+            }]
+
+        if adaylar:
+            for ch in adaylar:
+                login = str(ch.get("login") or "")
+                if not login:
+                    continue
+                canli = await self.kick_api.canli_kanal(login)
+                if canli:
+                    return KanalBilgisi(
+                        kanal_id=str(canli.get("id") or ch.get("id") or ""),
+                        kanal_login=str(canli.get("slug") or login),
+                        kanal_adi=str(canli.get("name") or ch.get("name") or login),
+                        broadcast_id=str(canli.get("livestream_id") or ""),
+                        oyun_adi=str(canli.get("category") or kampanya.oyun_adi),
+                        oyun_id=kampanya.oyun_id,
+                        izleyici_sayisi=int(canli.get("viewer_count") or 0),
+                        platform="kick",
+                    )
+            return None
+
+        # Genel Kick drop: kategori altındaki canlı kanallardan birini seç
+        slug = (kampanya.oyun_adi or "rust").strip().lower()
+        for canli in await self.kick_api.kategori_canli_kanallari(slug):
+            return KanalBilgisi(
+                kanal_id=str(canli.get("id") or ""),
+                kanal_login=str(canli.get("slug") or ""),
+                kanal_adi=str(canli.get("name") or canli.get("slug") or ""),
+                broadcast_id=str(canli.get("livestream_id") or ""),
+                oyun_adi=kampanya.oyun_adi,
+                oyun_id=kampanya.oyun_id,
+                izleyici_sayisi=int(canli.get("viewer_count") or 0),
+                platform="kick",
+            )
+        return None
+
+    async def _bekle_ile_kontrol(self, saniye: float) -> None:
+        """Belirtilen süre kadar bekler, durdurma kontrolü yapar."""
+        adim = 1.0
+        kalan = saniye
+        while kalan > 0 and self._calisma_durumu:
+            await asyncio.sleep(min(adim, kalan))
+            kalan -= adim
+
+    async def _oncelikli_sec(
+        self, kampanyalar: list[KampanyaOzet]
+    ) -> tuple[Optional[KampanyaOzet], Optional[KanalBilgisi]]:
+        """
+        Kampanyalari oncelige gore siralar:
+        Sadece hedef_drop'u (henuz tamamlanmamis izleme dakikasi olan drop'u) olan kampanyalari hedefler.
+        1) Yayinda olan Streamer Drop'lari (ilerleme yuzdesi yuksek olan once)
+        2) Yayinda olan Genel Drop'lar (ilerleme yuzdesi yuksek olan once)
+        """
+        gecerli_kampanyalar = [k for k in kampanyalar if k.hedef_drop is not None]
+
+        streamer_droplar = sorted(
+            [k for k in gecerli_kampanyalar if k.streamer_drop],
+            key=lambda x: x.en_yuksek_ilerleme,
+            reverse=True
+        )
+        genel_droplar = sorted(
+            [k for k in gecerli_kampanyalar if not k.streamer_drop],
+            key=lambda x: x.en_yuksek_ilerleme,
+            reverse=True
+        )
+
+        for k in streamer_droplar + genel_droplar:
+            kanal = await self._canli_kanal_bul(k)
+            self._canli_isaretle(k.kampanya_id, kanal is not None)
+            if kanal:
+                return k, kanal
+
+        return None, None
+
+    async def _mining_dongusu(self) -> None:
+        """Ana mining döngüsü."""
+        hata_sayaci = 0
+        maks_hata = 10
+        bekleme_suresi = 2.0
+
+        while self._calisma_durumu:
+            try:
+                await self.kampanyalari_yukle(sessiz=False)
+
+                aktif_kampanyalar = [
+                    k for k in self.kampanyalar
+                    if k.hedef_drop is not None
+                ]
+
+                if not aktif_kampanyalar:
+                    self._log("Mine edilecek aktif kampanya yok. 5 dakika sonra tekrar kontrol edilecek.")
+                    self._ilerleme_guncelle(0, "Beklemede")
+                    self._kanal_guncelle("Yok")
+                    await self._bekle_ile_kontrol(300)
+                    continue
+
+                if self.otomatik_talep:
+                    await self.tum_droplari_talep_et()
+
+                # Öncelikli kampanya ve kanal bul
+                kampanya, kanal = await self._oncelikli_sec(aktif_kampanyalar)
+                if not kampanya or not kanal:
+                    self._log("İzlenecek canlı kanal bulunamadı. 60 saniye sonra tekrar denenecek...")
+                    self._ilerleme_guncelle(0, "Canlı kanal yok")
+                    self._kanal_guncelle("Yok")
+                    await self._bekle_ile_kontrol(60)
+                    continue
+
+                self.aktif_drop = kampanya.hedef_drop
+                if not self.aktif_drop:
+                    continue
+                self.aktif_kampanya_id = kampanya.kampanya_id
+                self._canli_isaretle(kampanya.kampanya_id, True)
+
+                self._log(f"Hedef seçildi: {self.aktif_drop.drop_adi} ({kampanya.kampanya_adi})")
+                self.izlenen_kanal = kanal
+                tip_metin = "Streamer Drops" if kampanya.streamer_drop else "General Drops"
+                self._kanal_guncelle(f"{kanal.kanal_adi} ({kanal.izleyici_sayisi} izleyici) [{tip_metin}]")
+                self._log(f"İzleniyor [{tip_metin}]: {kanal.kanal_adi}")
+
+                dongu_sayaci = 0
+                son_sunucu_dk = self.aktif_drop.mevcut_dakika
+                son_artis = time.monotonic()
+                son_uyari = 0.0
+
+                while self._calisma_durumu:
+                    if kanal.platform == "kick" and self.kick_api is not None:
+                        basarili = await self.kick_api.izleme_gonder(kanal.kanal_login)
+                    elif self.api is not None:
+                        basarili = await self.api.izleme_gonder(
+                            kanal_id=kanal.kanal_id,
+                            kanal_login=kanal.kanal_login,
+                            broadcast_id=kanal.broadcast_id,
+                            oyun_adi=kanal.oyun_adi,
+                            oyun_id=kanal.oyun_id,
+                        )
+                    else:
+                        basarili = False
+
+                    if not basarili:
+                        self._log("İzleme sinyali gönderilemedi.")
+
+                    # Saniye saniye anlık yerel sayaç ve sıfır gecikmeli ilerleme
+                    dongu_saniye = 0
+                    bekleme_kalan = float(max(1, self.istek_araligi))
+                    while bekleme_kalan > 0 and self._calisma_durumu:
+                        await asyncio.sleep(min(1.0, bekleme_kalan))
+                        bekleme_kalan -= 1.0
+                        dongu_saniye += 1
+
+                        # Her 10 saniyede bir hızlı kontrol yaparak Twitch dakika artışını gecikmesiz algıla
+                        if dongu_saniye % 10 == 0:
+                            await self.hizli_envanter_guncelle()
+                            guncel_drop = self.drop_bul(self.aktif_drop.drop_id)
+                            if guncel_drop and guncel_drop.mevcut_dakika > son_sunucu_dk:
+                                self._log(f"Twitch ilerleme onayladı: {guncel_drop.drop_adi} ({guncel_drop.mevcut_dakika}/{guncel_drop.gereken_dakika} dk)")
+                                son_sunucu_dk = guncel_drop.mevcut_dakika
+                                son_artis = time.monotonic()
+                                self.aktif_drop = guncel_drop
+                            if self._kampanya_cb:
+                                self._kampanya_cb(self.kampanyalar)
+
+                        if self.aktif_drop and not self.aktif_drop.tamamlandi:
+                            self._ilerleme_guncelle(
+                                self.aktif_drop.ilerleme_yuzdesi,
+                                self.aktif_drop.ilerleme_metni
+                            )
+
+                    if not self._calisma_durumu:
+                        break
+
+                    # Twitch envanterinden dakikayı anında (50ms) senkronize et
+                    await self.hizli_envanter_guncelle()
+
+                    guncel_drop = self.drop_bul(self.aktif_drop.drop_id)
+                    if guncel_drop:
+                        if guncel_drop.mevcut_dakika > son_sunucu_dk:
+                            self._log(f"Twitch ilerleme onayladı: {guncel_drop.drop_adi} ({guncel_drop.mevcut_dakika}/{guncel_drop.gereken_dakika} dk)")
+                            son_sunucu_dk = guncel_drop.mevcut_dakika
+                            son_artis = time.monotonic()
+                            self.aktif_drop = guncel_drop
+                        else:
+                            guncel_drop.mevcut_dakika = max(guncel_drop.mevcut_dakika, self.aktif_drop.mevcut_dakika)
+                            self.aktif_drop = guncel_drop
+
+                    self._ilerleme_guncelle(
+                        self.aktif_drop.ilerleme_yuzdesi,
+                        self.aktif_drop.ilerleme_metni
+                    )
+                    if self._kampanya_cb:
+                        self._kampanya_cb(self.kampanyalar)
+
+                    # Twitch'in gerçekten saydığı dakikayı kontrol et
+                    if time.monotonic() - son_artis > 240:
+                        if not kampanya.streamer_drop:
+                            self.kara_liste[kanal.kanal_login.lower()] = time.monotonic() + 1800
+                            self._log(f"{kanal.kanal_adi} kanalında 4 dakikadır Twitch ilerleme saymıyor. Başka bir kanal deneniyor...")
+                            break
+                        if time.monotonic() - son_uyari > 300:
+                            son_uyari = time.monotonic()
+                            self._log(f"{kanal.kanal_adi} izleniyor ancak Twitch drop ilerlemesi saymadı. Hesabın oyuna bağlı mı (twitch.facepunch.com) kontrol et.")
+
+                    mevcut_aktif = self.aktif_drop.mevcut_dakika
+                    gereken = self.aktif_drop.gereken_dakika
+                    yuzde = self.aktif_drop.ilerleme_yuzdesi
+
+                    self._ilerleme_guncelle(
+                        yuzde,
+                        f"%{yuzde:.1f} ({mevcut_aktif}/{gereken} dk)"
+                    )
+                    if self._kampanya_cb:
+                        self._kampanya_cb(self.kampanyalar)
+
+                    # Drop Tamamlanma İşlemi (%100 veya talep edilebilir)
+                    if self.aktif_drop.tamamlandi or self.aktif_drop.talep_edilebilir:
+                        self._ilerleme_guncelle(
+                            100.0,
+                            f"%100.0 ({gereken}/{gereken} dk)"
+                        )
+                        self._log(f"DROP TAMAMLANDI (%100): {self.aktif_drop.drop_adi} ({kampanya.kampanya_adi})")
+
+                        claim_id = self.aktif_drop.talep_id
+                        if not claim_id and self.api is not None and self.api.kullanici_id:
+                            claim_id = f"{self.api.kullanici_id}#{kampanya.kampanya_id}#{self.aktif_drop.drop_id}"
+
+                        if kampanya.platform == "kick" or self.aktif_drop.platform == "kick":
+                            if self.kick_api is not None and not self.aktif_drop.talep_edildi:
+                                self._log(f"Kick drop talep ediliyor: {self.aktif_drop.drop_adi}")
+                                if await self.kick_api.drop_talep_et(
+                                    kampanya.kampanya_id,
+                                    self.aktif_drop.talep_id or self.aktif_drop.drop_id,
+                                ):
+                                    self.aktif_drop.talep_edildi = True
+                                    self.aktif_drop.talep_edilebilir = False
+                                    self._log(f"Kick drop başarıyla talep edildi: {self.aktif_drop.drop_adi}")
+                                else:
+                                    self._log(f"Kick drop talep edilemedi: {self.aktif_drop.drop_adi}")
+                        elif claim_id and self.api is not None and not self.aktif_drop.talep_edildi:
+                            self._log(f"Drop talep ediliyor: {self.aktif_drop.drop_adi}")
+                            sonuc = await self.api.drop_talep_et(claim_id)
+                            if sonuc == "INTEGRITY_REQUIRED":
+                                self.aktif_drop.talep_edilebilir = True
+                                self._log(f"{self.aktif_drop.drop_adi} (%100 tamamlandı!) Twitch bot koruması (integrity) nedeniyle otomatik alınamadı.")
+                                self._log("Lütfen https://www.twitch.tv/drops/inventory adresinden 'Şimdi Al' butonuna basın.")
+                            elif sonuc is True:
+                                self.aktif_drop.talep_edildi = True
+                                self.aktif_drop.talep_edilebilir = False
+                                self._log(f"Drop başarıyla talep edildi: {self.aktif_drop.drop_adi}")
+                            else:
+                                self._log(f"Drop talep edilemedi (önceden alınmış veya kısıtlı): {self.aktif_drop.drop_adi}")
+
+                        self._log("Sonraki drop/kampanyaya geçiliyor...")
+                        await self.kampanyalari_yukle(sessiz=False)
+                        break
+
+                    # Kanal yayın kapatmış mı kontrolü
+                    if kanal.platform == "kick":
+                        kanal_kontrol = await self.kick_api.canli_kanal(kanal.kanal_login) if self.kick_api else None
+                        if not kanal_kontrol:
+                            self._log(f"{kanal.kanal_adi} offline oldu.")
+                            break
+                    else:
+                        kanal_kontrol = await self.api.kanal_bilgisi(kanal.kanal_login) if self.api else None
+                        if kanal_kontrol is None or kanal_kontrol.get("stream") is None:
+                            self._log(f"{kanal.kanal_adi} offline oldu.")
+                            break
+
+                    dongu_sayaci += 1
+                    # Genel drop izlenirken, ara sıra öncelikli streamer yayın açmış mı kontrol et (~15 sn)
+                    periyodik_limit = max(1, int(15 / max(1, self.istek_araligi)))
+                    if not kampanya.streamer_drop and dongu_sayaci >= periyodik_limit:
+                        dongu_sayaci = 0
+                        streamer_kamp, streamer_kanal = await self._oncelikli_sec(aktif_kampanyalar)
+                        if streamer_kamp and streamer_kamp.streamer_drop and streamer_kanal:
+                            self._log(f"Öncelikli streamer yayına girdi: {streamer_kanal.kanal_adi} ({streamer_kamp.kampanya_adi})")
+                            break
+
+                    # Genel drop izlenirken, ara sıra öncelikli streamer yayın açmış mı kontrol et
+                    if not kampanya.streamer_drop and dongu_sayaci == 0:
+                        streamer_kamp, streamer_kanal = await self._oncelikli_sec(aktif_kampanyalar)
+                        if streamer_kamp and streamer_kamp.streamer_drop and streamer_kanal:
+                            self._log(f"Öncelikli streamer yayına girdi: {streamer_kanal.kanal_adi} ({streamer_kamp.kampanya_adi})")
+                            break
+
+                hata_sayaci = 0
+                bekleme_suresi = 2.0
+
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                hata_sayaci += 1
+                self._log(f"Hata ({hata_sayaci}/{maks_hata}): {e}")
+                if hata_sayaci >= maks_hata:
+                    self._log("Maksimum hata sayısına ulaşıldı. Mining durduruluyor.")
+                    self._calisma_durumu = False
+                    break
+                bekleme_suresi = min(bekleme_suresi * 2, 300)
+                self._log(f"{bekleme_suresi:.0f} saniye sonra yeniden denenecek...")
+                await self._bekle_ile_kontrol(bekleme_suresi)
+
+        self._log("Mining döngüsü sona erdi.")
+        self._ilerleme_guncelle(0, "Durduruldu")
+        self._kanal_guncelle("Yok")
+
+    def baslat(self, loop: asyncio.AbstractEventLoop) -> None:
+        """Mining döngüsünü başlatır."""
+        if self._calisma_durumu:
+            self._log("Mining zaten çalışıyor.")
+            return
+        self._calisma_durumu = True
+        self._gorev = asyncio.run_coroutine_threadsafe(
+            self._mining_dongusu(), loop
+        )
+        self._log("Mining başlatıldı.")
+
+    def durdur(self) -> None:
+        """Mining döngüsünü durdurur."""
+        if not self._calisma_durumu:
+            return
+        self._calisma_durumu = False
+        if self._gorev is not None:
+            self._gorev.cancel()
+            self._gorev = None
+        self._log("Mining durduruldu.")
+        self.izlenen_kanal = None
+        self.aktif_drop = None
+        self.aktif_kampanya_id = None
+
+    @property
+    def calisiyor(self) -> bool:
+        return self._calisma_durumu
