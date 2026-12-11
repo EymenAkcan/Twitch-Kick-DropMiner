@@ -4,7 +4,7 @@ import logging
 import threading
 import webbrowser
 import tkinter as tk
-from tkinter import ttk, scrolledtext, messagebox
+from tkinter import ttk, scrolledtext, messagebox, simpledialog
 from typing import Optional, Callable
 from datetime import datetime
 
@@ -279,6 +279,8 @@ class DropMinerGUI:
         self.root.option_add("*TCombobox*Listbox.selectBackground", "#007acc")
         self.root.option_add("*TCombobox*Listbox.selectForeground", "#ffffff")
 
+        self._liste_kutulari_temasi()
+
     def _log_alani_temasini_uygula(self) -> None:
         """Log alanını mevcut temaya göre renklendirir."""
         if not hasattr(self, 'log_alani'):
@@ -383,7 +385,7 @@ class DropMinerGUI:
         self.kick_durumu.grid(row=1, column=6, sticky="w")
 
     def _kampanya_tablosu_olustur(self, parent: ttk.Frame) -> None:
-        """Kampanya/drop listesi tablosunu ve platform filtresini oluşturur."""
+        """Kampanya tablosu, kategori ve drop seçim listelerini oluşturur."""
         cerceve = ttk.LabelFrame(parent, text=t("drop_kampanyalari"), padding=5)
         cerceve.pack(fill=tk.BOTH, expand=True, pady=(0, 6))
 
@@ -404,8 +406,15 @@ class DropMinerGUI:
         self.ozet_etiketi = ttk.Label(filtre_cerceve, text="", font=("TkDefaultFont", 9))
         self.ozet_etiketi.pack(side=tk.RIGHT)
 
+        ic = ttk.Frame(cerceve)
+        ic.pack(fill=tk.BOTH, expand=True)
+
+        # --- Sol: kampanya tablosu ---
+        sol = ttk.Frame(ic)
+        sol.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
         kolonlar = ("platform", "oyun", "kampanya", "drop", "ilerleme", "durum")
-        self.tablo = ttk.Treeview(cerceve, columns=kolonlar, show="headings", height=8)
+        self.tablo = ttk.Treeview(sol, columns=kolonlar, show="headings", height=8)
 
         self.tablo.heading("platform", text=t("platform"))
         self.tablo.heading("oyun", text=t("oyun"))
@@ -414,17 +423,18 @@ class DropMinerGUI:
         self.tablo.heading("ilerleme", text=t("ilerleme"))
         self.tablo.heading("durum", text=t("durum"))
 
-        self.tablo.column("platform", width=65, minwidth=55)
-        self.tablo.column("oyun", width=100, minwidth=70)
-        self.tablo.column("kampanya", width=170, minwidth=100)
-        self.tablo.column("drop", width=170, minwidth=100)
+        self.tablo.column("platform", width=62, minwidth=55)
+        self.tablo.column("oyun", width=90, minwidth=65)
+        self.tablo.column("kampanya", width=150, minwidth=90)
+        self.tablo.column("drop", width=150, minwidth=90)
         self.tablo.column("ilerleme", width=95, minwidth=70)
-        self.tablo.column("durum", width=130, minwidth=80)
+        self.tablo.column("durum", width=122, minwidth=75)
 
-        scrollbar = ttk.Scrollbar(cerceve, orient=tk.VERTICAL, command=self.tablo.yview)
+        scrollbar = ttk.Scrollbar(sol, orient=tk.VERTICAL, command=self.tablo.yview)
         self.tablo.configure(yscrollcommand=scrollbar.set)
-
         self.tablo.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+
         self._satir_drop: dict[str, tuple] = {}
         self._tablo_menu = tk.Menu(self.tablo, tearoff=0)
         self._tablo_menu.add_command(label=t("menu_alindi"), command=self._secili_alindi_isaretle)
@@ -434,12 +444,252 @@ class DropMinerGUI:
         self._tablo_menu.add_separator()
         self._tablo_menu.add_command(label=t("menu_sifirla"), command=self._isaretleri_sifirla)
         self.tablo.bind("<Button-3>", self._tablo_sag_tik)
-        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         self.tablo.tag_configure("bolum", foreground="#9aa0a6", font=("TkDefaultFont", 9, "bold"))
         # İlerleme renkleri: tamamlanan yeşil, izlenen açık yeşil, offline gri
         self.tablo.tag_configure("tamam", foreground="#2ecc71")
         self.tablo.tag_configure("izleniyor", foreground="#58d68d")
         self.tablo.tag_configure("offline", foreground="#9aa0a6")
+
+        # --- Sağ: kategori ve drop seçimi ---
+        sag = ttk.Frame(ic, width=300)
+        sag.pack(side=tk.RIGHT, fill=tk.Y, padx=(8, 0))
+        sag.pack_propagate(False)
+
+        # Kategoriler (sağ tık: kategori ekle)
+        kat = ttk.LabelFrame(sag, text=t("kategoriler_baslik"), padding=5)
+        kat.pack(fill=tk.X)
+
+        kat_kutu = ttk.Frame(kat)
+        kat_kutu.pack(fill=tk.X)
+        self.kategori_listesi = tk.Listbox(
+            kat_kutu, height=3, selectmode=tk.MULTIPLE, exportselection=False,
+            activestyle="none", highlightthickness=0,
+        )
+        kat_scroll = ttk.Scrollbar(kat_kutu, orient=tk.VERTICAL, command=self.kategori_listesi.yview)
+        self.kategori_listesi.configure(yscrollcommand=kat_scroll.set)
+        self.kategori_listesi.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        kat_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self.kategori_listesi.bind("<<ListboxSelect>>", self._kategori_secimi_degisti)
+        self.kategori_listesi.bind("<Button-3>", self._kategori_sag_tik)
+
+        # Drop seçimi
+        drop_kutu = ttk.LabelFrame(sag, text=t("drop_secimi"), padding=5)
+        drop_kutu.pack(fill=tk.BOTH, expand=True, pady=(6, 0))
+
+        drop_btn = ttk.Frame(drop_kutu)
+        drop_btn.pack(side=tk.BOTTOM, fill=tk.X, pady=(5, 0))
+        # Önce sağdaki düğmeyi ayır, kalan alanı "Seçileni İzle" doldursun
+        ttk.Button(drop_btn, text=t("otomatik_sec"), command=self._otomatik_sec).pack(side=tk.RIGHT)
+        self.izle_btn = ttk.Button(drop_btn, text=t("sec_izle"), command=self._secili_dropu_izle)
+        self.izle_btn.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 4))
+
+        liste_cerceve = ttk.Frame(drop_kutu)
+        liste_cerceve.pack(fill=tk.BOTH, expand=True)
+        self.drop_listesi = tk.Listbox(
+            liste_cerceve, height=4, selectmode=tk.BROWSE, exportselection=False,
+            activestyle="none", highlightthickness=0,
+        )
+        drop_scroll = ttk.Scrollbar(liste_cerceve, orient=tk.VERTICAL, command=self.drop_listesi.yview)
+        drop_xscroll = ttk.Scrollbar(liste_cerceve, orient=tk.HORIZONTAL, command=self.drop_listesi.xview)
+        self.drop_listesi.configure(yscrollcommand=drop_scroll.set, xscrollcommand=drop_xscroll.set)
+        drop_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        drop_xscroll.pack(side=tk.BOTTOM, fill=tk.X)
+        self.drop_listesi.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.drop_listesi.bind("<Double-Button-1>", lambda _e: self._secili_dropu_izle())
+
+        self._kategori_satirlari: list[tuple[str, str]] = []
+        self._drop_satirlari: list[tuple[str, str, str]] = []
+        self._liste_guncelleniyor = False
+        self._kategori_imza: tuple = ()
+        self._drop_imza: tuple = ()
+        self._liste_kutulari_temasi()
+
+    def _liste_kutulari_temasi(self) -> None:
+        """Tk Listbox'ları seçili temaya uyarlar."""
+        if not hasattr(self, "kategori_listesi"):
+            return
+        if self._karanlik_tema:
+            bg, fg = self.Kuyu_ENTRY_BG, self.Kuyu_FG
+        else:
+            bg, fg = "#ffffff", self.Acik_ENTRY_FG
+        for liste in (self.kategori_listesi, self.drop_listesi):
+            liste.configure(
+                bg=bg, fg=fg, selectbackground="#007acc", selectforeground="#ffffff",
+                highlightbackground=bg, highlightcolor=bg,
+            )
+
+    def _kategori_uygun_gui(self, kamp: KampanyaOzet) -> bool:
+        """Kampanyanın oyunu seçili kategorilerden biri mi?"""
+        if self.miner is not None:
+            return self.miner.kategori_uygun(kamp)
+        secili = set(self.ayarlar.kategoriler)
+        if not secili:
+            return True
+        slug = (kamp.oyun_slug or "").strip().lower()
+        ad = (kamp.oyun_adi or "").strip().lower()
+        return (bool(slug) and slug in secili) or (bool(ad) and ad in secili)
+
+    def _kategori_listesini_guncelle(self) -> None:
+        """Kategori listbox'ını mevcut kampanyalara göre doldurur."""
+        if not hasattr(self, "kategori_listesi"):
+            return
+        secili = set(self.ayarlar.kategoriler)
+        kategoriler: dict[str, str] = {"rust": "Rust"}
+        for k in self._son_kampanyalar:
+            anahtar = (k.oyun_slug or k.oyun_adi or "").strip().lower()
+            if anahtar:
+                kategoriler.setdefault(anahtar, k.oyun_adi or anahtar)
+        for anahtar in secili:
+            kategoriler.setdefault(anahtar, anahtar.title())
+        satirlar = sorted(kategoriler.items(), key=lambda x: (x[0] != "rust", x[1].lower()))
+        imza = tuple(satirlar)
+        if imza == self._kategori_imza:
+            return
+        self._kategori_imza = imza
+
+        self._liste_guncelleniyor = True
+        try:
+            self.kategori_listesi.delete(0, tk.END)
+            self._kategori_satirlari = []
+            for i, (anahtar, ad) in enumerate(satirlar):
+                self.kategori_listesi.insert(tk.END, ad)
+                self._kategori_satirlari.append((anahtar, ad))
+                if anahtar in secili:
+                    self.kategori_listesi.selection_set(i)
+        finally:
+            self._liste_guncelleniyor = False
+
+    def _kategori_secimi_degisti(self, _event=None) -> None:
+        """Kategori seçimi değişince ayarları, tabloyu ve madenciliği günceller."""
+        if getattr(self, "_liste_guncelleniyor", False):
+            return
+        secili = [
+            self._kategori_satirlari[i][0]
+            for i in self.kategori_listesi.curselection()
+            if i < len(self._kategori_satirlari)
+        ]
+        if not secili:
+            # En az bir kategori seçili kalsın: Rust
+            for i, (anahtar, _ad) in enumerate(self._kategori_satirlari):
+                if anahtar == "rust":
+                    self._liste_guncelleniyor = True
+                    self.kategori_listesi.selection_set(i)
+                    self._liste_guncelleniyor = False
+                    secili = ["rust"]
+                    break
+            if not secili:
+                return
+        if secili == self.ayarlar.kategoriler:
+            return
+        self.ayarlar.kategoriler = secili
+        self.ayarlar.kaydet()
+        if self.miner:
+            self.miner.kategoriler = set(secili)
+            self.miner._hedef_degisti = True
+        if self._son_kampanyalar:
+            self._kampanyalari_guncelle(self._son_kampanyalar)
+        self._drop_listesini_guncelle()
+
+    def _kategori_sag_tik(self, event) -> None:
+        """Kategori listesine sağ tıklayınca ekleme menüsü açar."""
+        menu = tk.Menu(self.root, tearoff=0)
+        menu.add_command(label=t("menu_kategori_ekle"), command=self._kategori_ekle)
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+
+    def _kategori_ekle(self) -> None:
+        """Listeye yeni bir kategori adı ekler ve seçer."""
+        ad = simpledialog.askstring(
+            t("menu_kategori_ekle"), t("kategori_ekle_mesaj"), parent=self.root
+        )
+        ad = (ad or "").strip()
+        if not ad:
+            return
+        anahtar = ad.lower()
+        if anahtar not in self.ayarlar.kategoriler:
+            self.ayarlar.kategoriler.append(anahtar)
+            self.ayarlar.kaydet()
+        if self.miner:
+            self.miner.kategoriler = set(self.ayarlar.kategoriler)
+            self.miner._hedef_degisti = True
+        self._kategori_imza = ()
+        self._kategori_listesini_guncelle()
+        if self._son_kampanyalar:
+            self._kampanyalari_guncelle(self._son_kampanyalar)
+        self._drop_listesini_guncelle()
+        self._log_yaz(t("kategori_eklendi", kategori=ad))
+
+    def _drop_listesini_guncelle(self) -> None:
+        """İzlenebilir dropları seçim listbox'ında gösterir."""
+        if not hasattr(self, "drop_listesi"):
+            return
+        secili_id = None
+        if self.miner and self.miner.secili_drop_idleri:
+            secili_id = self.miner.secili_drop_idleri[0]
+        elif self.drop_listesi.curselection():
+            idx = self.drop_listesi.curselection()[0]
+            if idx < len(self._drop_satirlari):
+                secili_id = self._drop_satirlari[idx][0]
+
+        satirlar: list[tuple[str, str, str]] = []
+        for kamp in self._son_kampanyalar:
+            if self._platform_filtre != "hepsi" and kamp.platform != self._platform_filtre:
+                continue
+            if not self._kategori_uygun_gui(kamp):
+                continue
+            for d in kamp.droplar:
+                if d.talep_edildi or d.tamamlandi or d.gereken_dakika <= 0:
+                    continue
+                etiket = "Kick" if kamp.platform == "kick" else "Twitch"
+                metin = (
+                    f"[{etiket}] {d.drop_adi} · {d.mevcut_dakika}/{d.gereken_dakika} dk"
+                )
+                satirlar.append((d.drop_id, kamp.kampanya_id, metin))
+
+        imza = tuple((s[0], s[2]) for s in satirlar)
+        if imza == self._drop_imza:
+            return
+        self._drop_imza = imza
+
+        self._liste_guncelleniyor = True
+        try:
+            self.drop_listesi.delete(0, tk.END)
+            self._drop_satirlari = satirlar
+            for i, (did, _kid, metin) in enumerate(satirlar):
+                self.drop_listesi.insert(tk.END, metin)
+                if secili_id and did == secili_id:
+                    self.drop_listesi.selection_set(i)
+                    self.drop_listesi.see(i)
+        finally:
+            self._liste_guncelleniyor = False
+
+    def _secili_dropu_izle(self) -> None:
+        """Listeden seçilen drop'u öncelikli izleme hedefi yapar."""
+        if not hasattr(self, "drop_listesi"):
+            return
+        secim = self.drop_listesi.curselection()
+        if not secim or secim[0] >= len(self._drop_satirlari):
+            self._log_yaz(t("drop_sec_once"))
+            return
+        if self.miner is None:
+            self._log_yaz(t("once_giris"))
+            return
+        drop_id, _kamp_id, metin = self._drop_satirlari[secim[0]]
+        self.miner.secili_drop_idleri = [drop_id]
+        self.miner._hedef_degisti = True
+        self._log_yaz(t("drop_secildi", drop=metin))
+
+    def _otomatik_sec(self) -> None:
+        """Öncelikli drop seçimini kaldırır, otomatik seçime döner."""
+        if self.miner is None:
+            return
+        self.miner.secili_drop_idleri = []
+        self.miner._hedef_degisti = True
+        if hasattr(self, "drop_listesi"):
+            self.drop_listesi.selection_clear(0, tk.END)
+        self._log_yaz(t("otomatik_secildi"))
 
     def _durum_paneli_olustur(self, parent: ttk.Frame) -> None:
         """İzleme durumu ve ilerleme çubuğunu oluşturur."""
@@ -597,6 +847,8 @@ class DropMinerGUI:
             kampanya_callback=self._kampanyalari_guncelle,
         )
 
+        self.miner.kategoriler = set(self.ayarlar.kategoriler)
+
     def _kick_dogrula(self) -> None:
         """Kick oturum token'ını doğrular ve madenciliğe bağlar."""
         token = self._token_temizle(self.kick_token_girdi.get())
@@ -679,6 +931,7 @@ class DropMinerGUI:
         self.ayarlar.kaydet()
         if self._son_kampanyalar:
             self._kampanyalari_guncelle(self._son_kampanyalar)
+        self._drop_listesini_guncelle()
 
     def _platform_ozeti(self, kampanyalar: list[KampanyaOzet]) -> str:
         """Platform başına görünür ve hazır drop sayısını özetler."""
@@ -715,6 +968,7 @@ class DropMinerGUI:
             gorunen = [
                 k for k in kampanyalar
                 if (filtre == "hepsi" or k.platform == filtre)
+                and self._kategori_uygun_gui(k)
                 and (not k.droplar or any(not d.talep_edildi for d in k.droplar))
             ]
 
@@ -732,7 +986,8 @@ class DropMinerGUI:
 
             sirali_kampanyalar = genel_droplar + streamer_droplar
             onceki_tur = None
-            self.ozet_etiketi.configure(text=self._platform_ozeti(kampanyalar))
+            kategori_gorunen = [k for k in kampanyalar if self._kategori_uygun_gui(k)]
+            self.ozet_etiketi.configure(text=self._platform_ozeti(kategori_gorunen))
 
             if not sirali_kampanyalar:
                 self.tablo.insert(
@@ -838,6 +1093,9 @@ class DropMinerGUI:
                 self.aktif_drop_etiketi.configure(
                     text=f"{drop.drop_adi} ({drop.oyun_adi})"
                 )
+
+            self._kategori_listesini_guncelle()
+            self._drop_listesini_guncelle()
 
         self._gui_kuyruk.put(_guncelle)
 
@@ -1199,6 +1457,9 @@ class DropMinerGUI:
             self.talep_btn.configure(state="normal")
         if self._son_kampanyalar:
             self._kampanyalari_guncelle(self._son_kampanyalar)
+        else:
+            self._kategori_listesini_guncelle()
+            self._drop_listesini_guncelle()
         self._calisma_durumu_goster(bool(self.miner and self.miner.calisiyor))
         self._tepsi_metinleri_guncelle()
         self._log_yaz(t("dil_degisti", dil=DILLER[self.ayarlar.dil]))

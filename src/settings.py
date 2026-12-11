@@ -20,6 +20,7 @@ VARSAYILAN_AYARLAR: dict[str, Any] = {
     "kapatinca_arka_planda": True,
     "pencere_boyut": "900x650",
     "platform_filtre": "hepsi",  # hepsi | twitch | kick
+    "kategoriler": ["rust"],     # izlenecek oyun slug/ad listesi (varsayilan: Rust)
 }
 
 
@@ -35,6 +36,7 @@ class Ayarlar:
         self.kapatinca_arka_planda: bool = VARSAYILAN_AYARLAR["kapatinca_arka_planda"]
         self.pencere_boyut: str = VARSAYILAN_AYARLAR["pencere_boyut"]
         self.platform_filtre: str = VARSAYILAN_AYARLAR["platform_filtre"]
+        self.kategoriler: list[str] = list(VARSAYILAN_AYARLAR["kategoriler"])
         self.yukle()
 
     def yukle(self) -> None:
@@ -75,6 +77,18 @@ class Ayarlar:
                 self.pencere_boyut = boyut
             filtre = str(veri.get("platform_filtre", VARSAYILAN_AYARLAR["platform_filtre"]))
             self.platform_filtre = filtre if filtre in ("hepsi", "twitch", "kick") else "hepsi"
+            ham_kategoriler = veri.get("kategoriler", VARSAYILAN_AYARLAR["kategoriler"])
+            if isinstance(ham_kategoriler, str):
+                ham_kategoriler = [ham_kategoriler]
+            if isinstance(ham_kategoriler, list):
+                temiz = []
+                for k in ham_kategoriler:
+                    k = str(k).strip().lower()
+                    if k and k not in temiz:
+                        temiz.append(k)
+                self.kategoriler = temiz or list(VARSAYILAN_AYARLAR["kategoriler"])
+            else:
+                self.kategoriler = list(VARSAYILAN_AYARLAR["kategoriler"])
             self.istek_araligi_saniye = max(1, min(120, self.istek_araligi_saniye))
             logger.info(
                 f"Ayarlar yüklendi: aralık={self.istek_araligi_saniye}s, otomatik={self.otomatik_baslat}, "
@@ -102,6 +116,7 @@ class Ayarlar:
                 "kapatinca_arka_planda": self.kapatinca_arka_planda,
                 "pencere_boyut": self.pencere_boyut,
                 "platform_filtre": self.platform_filtre,
+                "kategoriler": self.kategoriler,
             }
             with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
                 json.dump(veri, f, indent=2, ensure_ascii=False)

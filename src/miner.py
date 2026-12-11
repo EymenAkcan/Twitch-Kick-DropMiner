@@ -4,6 +4,7 @@ import re
 import sys
 import time
 import logging
+import webbrowser
 from datetime import datetime, timezone
 from typing import Any, Optional, Callable, TYPE_CHECKING
 from dataclasses import dataclass, field
@@ -159,6 +160,33 @@ class DropMiner:
         self._son_facepunch_sayi = -1
         self._cache_dosyasi = uygulama_klasoru() / "kampanya_cache.json"
         self._cache_yukle()
+        # Kategori filtresi (oyun slug/ad, kucuk harf). Bos ise tum kategoriler.
+        self.kategoriler: set[str] = {"rust"}
+        # Kullanicinin listeden sectigi drop id'leri (oncelikli izleme)
+        self.secili_drop_idleri: list[str] = []
+        self._hedef_degisti = False
+        # Integrity nedeniyle talep edilemeyen droplar icin tarayici bir kez acilir
+        self._talep_sayfasi_acilan: set[str] = set()
+        self._talep_engel: dict[str, float] = {}
+        self._talep_engel_bildirildi: set[str] = set()
+
+    def kategori_uygun(self, kampanya: "KampanyaOzet") -> bool:
+        """Kampanyanin oyunu secili kategorilerden biri mi?"""
+        if not self.kategoriler:
+            return True
+        slug = (kampanya.oyun_slug or "").strip().lower()
+        ad = (kampanya.oyun_adi or "").strip().lower()
+        return (bool(slug) and slug in self.kategoriler) or (bool(ad) and ad in self.kategoriler)
+
+    def hedef_drop_al(self, kampanya: "KampanyaOzet") -> Optional[DropBilgisi]:
+        """Kampanya icin izlenecek drop'u dondurur; kullanici secimi varsa ona oncelik verir."""
+        adaylar = kampanya.tamamlanmamis_droplar
+        if not adaylar:
+            return None
+        for drop in adaylar:
+            if drop.drop_id in self.secili_drop_idleri:
+                return drop
+        return max(adaylar, key=lambda d: (d.ilerleme_yuzdesi, -d.gereken_dakika))
 
     def drop_bul(self, drop_id: str) -> Optional[DropBilgisi]:
         """Tüm kampanyalar içinde drop_id ile eşleşen drop'u bulur."""
@@ -961,15 +989,20 @@ class DropMiner:
                         claim_id = f"{self.api.kullanici_id}#{kamp.kampanya_id}#{drop.drop_id}"
 
                     if claim_id and self.api is not None:
-                        if zorla_log or not getattr(drop, "_integrity_loglandi", False):
+                        # Integrity engeline takilan droplari her turda tekrar denemeyiz
+                        if time.monotonic() < self._talep_engel.get(drop.drop_id, 0.0):
+                            continue
+                        if zorla_log or drop.drop_id not in self._talep_engel_bildirildi:
                             self._log(f"Drop talep ediliyor: {drop.drop_adi} ({kamp.kampanya_adi})")
                         sonuc = await self.api.drop_talep_et(claim_id)
                         if sonuc == "INTEGRITY_REQUIRED":
                             drop.talep_edilebilir = True
-                            if zorla_log or not getattr(drop, "_integrity_loglandi", False):
-                                setattr(drop, "_integrity_loglandi", True)
-                                self._log(f"{drop.drop_adi} (%100 tamamlandı!) Twitch bot koruması (integrity) nedeniyle otomatik alınamadı.")
-                                self._log("Lütfen https://www.twitch.tv/drops/inventory adresinden 'Şimdi Al' butonuna basın.")
+                            self._talep_engel[drop.drop_id] = time.monotonic() + 1800
+                            if zorla_log or drop.drop_id not in self._talep_engel_bildirildi:
+                                self._talep_engel_bildirildi.add(drop.drop_id)
+                                self._log(f"{drop.drop_adi} (%100 tamamlandı!) Twitch bot koruması (integrity) otomatik talebi engelliyor.")
+                                self._log("Talep sayfası tarayıcıda açıldı: twitch.tv/drops/inventory → 'Talep Et' düğmesine bir kez bas.")
+                            self._talep_sayfasini_ac(drop)
                         elif sonuc is True:
                             drop.talep_edildi = True
                             drop.talep_edilebilir = False
@@ -978,6 +1011,16 @@ class DropMiner:
                             if zorla_log or not getattr(drop, "_integrity_loglandi", False):
                                 setattr(drop, "_integrity_loglandi", True)
                                 self._log(f"Drop talep edilemedi (önceden alınmış veya kısıtlı): {drop.drop_adi}")
+
+    def _talep_sayfasini_ac(self, drop: "DropBilgisi") -> None:
+        """Twitch talebi integrity nedeniyle engellendiğinde envanter sayfasını bir kez açar."""
+        if drop.drop_id in self._talep_sayfasi_acilan:
+            return
+        self._talep_sayfasi_acilan.add(drop.drop_id)
+        try:
+            webbrowser.open("https://www.twitch.tv/drops/inventory")
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"Talep sayfası açılamadı: {e}")
 
     def _drop_parse_et(
         self,
@@ -1419,20 +1462,28 @@ class DropMiner:
         1) Yayinda olan Streamer Drop'lari (ilerleme yuzdesi yuksek olan once)
         2) Yayinda olan Genel Drop'lar (ilerleme yuzdesi yuksek olan once)
         """
-        gecerli_kampanyalar = [k for k in kampanyalar if k.hedef_drop is not None]
+        gecerli_kampanyalar = [k for k in kampanyalar if self.hedef_drop_al(k) is not None]
+
+        def _secili_mi(k: "KampanyaOzet") -> bool:
+            return any(d.drop_id in self.secili_drop_idleri for d in k.tamamlanmamis_droplar)
 
         streamer_droplar = sorted(
             [k for k in gecerli_kampanyalar if k.streamer_drop],
-            key=lambda x: x.en_yuksek_ilerleme,
+            key=lambda x: (_secili_mi(x), x.en_yuksek_ilerleme),
             reverse=True
         )
         genel_droplar = sorted(
             [k for k in gecerli_kampanyalar if not k.streamer_drop],
-            key=lambda x: x.en_yuksek_ilerleme,
+            key=lambda x: (_secili_mi(x), x.en_yuksek_ilerleme),
             reverse=True
         )
 
-        for k in streamer_droplar + genel_droplar:
+        # Kullanıcının seçtiği drop'un kampanyası, drop türünden bağımsız olarak önce denenir
+        siralanmis = streamer_droplar + genel_droplar
+        secili_kampanyalar = [k for k in siralanmis if _secili_mi(k)]
+        diger_kampanyalar = [k for k in siralanmis if not _secili_mi(k)]
+
+        for k in secili_kampanyalar + diger_kampanyalar:
             kanal = await self._canli_kanal_bul(k)
             self._canli_isaretle(k.kampanya_id, kanal is not None)
             if kanal:
@@ -1450,9 +1501,19 @@ class DropMiner:
             try:
                 await self.kampanyalari_yukle(sessiz=False)
 
+                # Artik var olmayan / tamamlanan secili droplari temizle
+                if self.secili_drop_idleri:
+                    temiz = []
+                    for did in self.secili_drop_idleri:
+                        d = self.drop_bul(did)
+                        if d and not d.talep_edildi and not d.tamamlandi:
+                            temiz.append(did)
+                    if temiz != self.secili_drop_idleri:
+                        self.secili_drop_idleri = temiz
+
                 aktif_kampanyalar = [
                     k for k in self.kampanyalar
-                    if k.hedef_drop is not None
+                    if self.kategori_uygun(k) and self.hedef_drop_al(k) is not None
                 ]
 
                 if not aktif_kampanyalar:
@@ -1474,7 +1535,7 @@ class DropMiner:
                     await self._bekle_ile_kontrol(60)
                     continue
 
-                self.aktif_drop = kampanya.hedef_drop
+                self.aktif_drop = self.hedef_drop_al(kampanya)
                 if not self.aktif_drop:
                     continue
                 self.aktif_kampanya_id = kampanya.kampanya_id
@@ -1492,6 +1553,10 @@ class DropMiner:
                 son_uyari = 0.0
 
                 while self._calisma_durumu:
+                    if self._hedef_degisti:
+                        self._hedef_degisti = False
+                        self._log("Drop seçimi değişti; yeni hedefe geçiliyor...")
+                        break
                     if kanal.platform == "kick" and self.kick_api is not None:
                         basarili = await self.kick_api.izleme_gonder(kanal.kanal_login)
                     elif self.api is not None:
@@ -1512,6 +1577,8 @@ class DropMiner:
                     dongu_saniye = 0
                     bekleme_kalan = float(max(1, self.istek_araligi))
                     while bekleme_kalan > 0 and self._calisma_durumu:
+                        if self._hedef_degisti:
+                            break
                         await asyncio.sleep(min(1.0, bekleme_kalan))
                         bekleme_kalan -= 1.0
                         dongu_saniye += 1
@@ -1535,6 +1602,11 @@ class DropMiner:
                             )
 
                     if not self._calisma_durumu:
+                        break
+
+                    if self._hedef_degisti:
+                        self._hedef_degisti = False
+                        self._log("Drop seçimi değişti; yeni hedefe geçiliyor...")
                         break
 
                     # Twitch envanterinden dakikayı anında (50ms) senkronize et
@@ -1608,8 +1680,11 @@ class DropMiner:
                             sonuc = await self.api.drop_talep_et(claim_id)
                             if sonuc == "INTEGRITY_REQUIRED":
                                 self.aktif_drop.talep_edilebilir = True
-                                self._log(f"{self.aktif_drop.drop_adi} (%100 tamamlandı!) Twitch bot koruması (integrity) nedeniyle otomatik alınamadı.")
-                                self._log("Lütfen https://www.twitch.tv/drops/inventory adresinden 'Şimdi Al' butonuna basın.")
+                                self._talep_engel[self.aktif_drop.drop_id] = time.monotonic() + 1800
+                                self._talep_engel_bildirildi.add(self.aktif_drop.drop_id)
+                                self._log(f"{self.aktif_drop.drop_adi} (%100 tamamlandı!) Twitch bot koruması (integrity) otomatik talebi engelliyor.")
+                                self._log("Talep sayfası tarayıcıda açıldı: twitch.tv/drops/inventory → 'Talep Et' düğmesine bir kez bas.")
+                                self._talep_sayfasini_ac(self.aktif_drop)
                             elif sonuc is True:
                                 self.aktif_drop.talep_edildi = True
                                 self.aktif_drop.talep_edilebilir = False
