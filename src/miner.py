@@ -1,5 +1,6 @@
 import asyncio
 import json
+import random
 import re
 import sys
 import time
@@ -1549,17 +1550,13 @@ class DropMiner:
                 continue
             aday_kanallar.append(node)
 
-        # Başlığında drops/drop geçenleri ve Türkçe etiketli kanalları öne al
-        def _oncelik_puani(n: dict) -> tuple:
-            baslik = (n.get("title") or "").lower()
-            drop_var = "drop" in baslik
-            turkce = self._twitch_turkce_mi(n)
-            izleyici = n.get("viewersCount", 0)
-            return (drop_var, turkce, izleyici)
+        # General drop: Türkçe etiketli kanallar önce, her grup kendi içinde rastgele.
+        turkce_kanallar = [n for n in aday_kanallar if self._twitch_turkce_mi(n)]
+        diger_kanallar = [n for n in aday_kanallar if not self._twitch_turkce_mi(n)]
+        random.shuffle(turkce_kanallar)
+        random.shuffle(diger_kanallar)
 
-        aday_kanallar.sort(key=_oncelik_puani, reverse=True)
-
-        for node in aday_kanallar:
+        for node in turkce_kanallar + diger_kanallar:
             broadcaster = node.get("broadcaster")
             if not broadcaster:
                 continue
@@ -1639,6 +1636,7 @@ class DropMiner:
 
         en_iyi: Optional[KanalBilgisi] = None
         denenen = 0
+        random.shuffle(adaylar)
         for ch in adaylar:
             login = str(ch.get("login") or "")
             if not login:
@@ -1714,9 +1712,11 @@ class DropMiner:
                     break
             return en_iyi
 
-        # Genel Kick drop: kategori altındaki canlı kanallardan birini seç
+        # Genel Kick drop: kategori altındaki canlı kanallardan rastgele birini seç
         slug = (kampanya.oyun_slug or kampanya.oyun_adi or "rust").strip().lower()
-        for canli in await self.kick_api.kategori_canli_kanallari(slug):
+        kanallar = await self.kick_api.kategori_canli_kanallari(slug)
+        random.shuffle(kanallar)
+        for canli in kanallar:
             return KanalBilgisi(
                 kanal_id=str(canli.get("id") or ""),
                 kanal_login=str(canli.get("slug") or ""),

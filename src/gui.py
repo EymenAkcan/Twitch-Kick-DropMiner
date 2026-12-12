@@ -825,13 +825,6 @@ class DropMinerGUI:
         cerceve = ttk.LabelFrame(parent, text=t("izleme_durumu"), padding=5)
         cerceve.pack(fill=tk.X, pady=(0, 5))
 
-        baslik = ttk.Frame(cerceve)
-        baslik.pack(fill=tk.X, pady=(0, 3))
-        self.rehber_btn = ttk.Button(
-            baslik, text=t("talep_rehberi"), command=self._talep_rehberi_goster
-        )
-        self.rehber_btn.pack(side=tk.RIGHT)
-
         self._platform_kanal: dict[str, ttk.Label] = {}
         self._platform_aktif: dict[str, ttk.Label] = {}
         self._platform_bar: dict[str, ttk.Progressbar] = {}
@@ -849,7 +842,7 @@ class DropMinerGUI:
             aktif = ttk.Label(satir, text="", width=30, anchor="w")
             aktif.pack(side=tk.LEFT)
             bar = ttk.Progressbar(
-                satir, mode="determinate", maximum=100, style=bar_stil, length=360
+                satir, mode="determinate", maximum=100, style=bar_stil, length=460
             )
             bar.pack(side=tk.LEFT, padx=(8, 6))
             yuzde = ttk.Label(satir, text="%0", width=18, anchor="w")
@@ -858,6 +851,13 @@ class DropMinerGUI:
             self._platform_aktif[platform] = aktif
             self._platform_bar[platform] = bar
             self._platform_yuzde[platform] = yuzde
+
+        alt = ttk.Frame(cerceve)
+        alt.pack(fill=tk.X, pady=(3, 0))
+        self.rehber_btn = ttk.Button(
+            alt, text=t("talep_rehberi"), command=self._talep_rehberi_goster
+        )
+        self.rehber_btn.pack(side=tk.RIGHT)
 
         # Eski kodla uyumluluk için Twitch bileşenleri
         self.kanal_etiketi = self._platform_kanal["twitch"]
