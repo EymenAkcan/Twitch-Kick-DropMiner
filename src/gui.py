@@ -67,7 +67,7 @@ class DropMinerGUI:
         self.root = tk.Tk()
         self.root.title(t("uygulama_baslik"))
         self.root.geometry(self.ayarlar.pencere_boyut)
-        self.root.minsize(1620, 600)
+        self.root.minsize(1720, 600)
         if self.ayarlar.pencere_tam_ekran:
             try:
                 self.root.state("zoomed")
@@ -826,7 +826,6 @@ class DropMinerGUI:
         cerceve.pack(fill=tk.X, pady=(0, 5))
 
         self._platform_kanal: dict[str, ttk.Label] = {}
-        self._platform_aktif: dict[str, ttk.Label] = {}
         self._platform_bar: dict[str, ttk.Progressbar] = {}
         self._platform_yuzde: dict[str, ttk.Label] = {}
 
@@ -849,10 +848,8 @@ class DropMinerGUI:
             satir = ttk.Frame(sol)
             satir.pack(fill=tk.X, pady=1)
             ttk.Label(satir, text=ad, style=rozet_stil, width=8).pack(side=tk.LEFT)
-            kanal = ttk.Label(satir, text="", width=14, anchor="w")
-            kanal.pack(side=tk.LEFT)
-            aktif = ttk.Label(satir, text="", width=26, anchor="w")
-            aktif.pack(side=tk.LEFT)
+            kanal = ttk.Label(satir, text="", anchor="w")
+            kanal.pack(side=tk.LEFT, fill=tk.X, expand=True)
             bar = ttk.Progressbar(
                 satir, mode="determinate", maximum=100, style=bar_stil, length=900
             )
@@ -860,13 +857,11 @@ class DropMinerGUI:
             yuzde = ttk.Label(satir, text="%0", width=20, anchor="w")
             yuzde.pack(side=tk.LEFT)
             self._platform_kanal[platform] = kanal
-            self._platform_aktif[platform] = aktif
             self._platform_bar[platform] = bar
             self._platform_yuzde[platform] = yuzde
 
         # Eski kodla uyumluluk için Twitch bileşenleri
         self.kanal_etiketi = self._platform_kanal["twitch"]
-        self.aktif_drop_etiketi = self._platform_aktif["twitch"]
         self.ilerleme_cubugu = self._platform_bar["twitch"]
         self.ilerleme_etiketi = self._platform_yuzde["twitch"]
 
@@ -1149,7 +1144,6 @@ class DropMinerGUI:
         for platform in ("twitch", "kick"):
             if platform in self._platform_kanal:
                 self._platform_kanal[platform].configure(text="")
-                self._platform_aktif[platform].configure(text="")
                 self._platform_bar[platform]["value"] = 0
                 self._platform_yuzde[platform].configure(text="%0")
         for btn in (
@@ -1437,13 +1431,6 @@ class DropMinerGUI:
                 self.tablo.yview_moveto(y_pos)
             except Exception:
                 pass
-
-            for platform, miner in (("twitch", self.miner), ("kick", self.kick_miner)):
-                if miner and miner.aktif_drop:
-                    drop = miner.aktif_drop
-                    self._platform_aktif[platform].configure(
-                        text=f"{drop.drop_adi} ({drop.oyun_adi})"
-                    )
 
             self._kategori_listesini_guncelle()
             self._drop_listesini_guncelle()
@@ -2071,7 +2058,6 @@ class DropMinerGUI:
                 miner.durdur()
         for platform in ("twitch", "kick"):
             self._platform_kanal[platform].configure(text="")
-            self._platform_aktif[platform].configure(text="")
             self._platform_bar[platform]["value"] = 0
             self._platform_yuzde[platform].configure(text="%0")
         self._baslat_dugmeleri_guncelle()
