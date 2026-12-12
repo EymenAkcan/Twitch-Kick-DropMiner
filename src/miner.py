@@ -18,6 +18,39 @@ if TYPE_CHECKING:
 
 _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
+
+def kategori_anahtari(kampanya: "KampanyaOzet") -> str:
+    """Kampanyanın kategori anahtarını (oyun adı, yoksa slug) döndürür."""
+    ad = (kampanya.oyun_adi or "").strip().lower()
+    if ad:
+        return ad
+    return (kampanya.oyun_slug or "").strip().lower()
+
+
+def kategori_uygun(kampanya: "KampanyaOzet", kategoriler: set[str]) -> bool:
+    """Kampanyanın oyunu seçili kategorilerden biri mi?
+
+    Oyun adı önceliklidir; slug yalnızca gerçek bir slug ise (eski hatalı
+    "rust" varsayılanı değilse) dikkate alınır. Böylece "World of Warcraft"
+    gibi kampanyalar Rust seçiliyken listeye sızmaz.
+    """
+    if not kategoriler:
+        return True
+    ad = (kampanya.oyun_adi or "").strip().lower()
+    slug = (kampanya.oyun_slug or "").strip().lower()
+    for anahtar in kategoriler:
+        anahtar = (anahtar or "").strip().lower()
+        if not anahtar:
+            continue
+        if ad:
+            # Oyun adı varsa yalnızca ad eşleşir. Eski sürümlerin her oyuna
+            # yazdığı hatalı "rust" slug'ı böylece listeye sızamaz.
+            if ad == anahtar or ad.startswith(anahtar + " "):
+                return True
+        elif slug == anahtar:
+            return True
+    return False
+
 logger = logging.getLogger("DropMiner.miner")
 
 
@@ -172,11 +205,7 @@ class DropMiner:
 
     def kategori_uygun(self, kampanya: "KampanyaOzet") -> bool:
         """Kampanyanin oyunu secili kategorilerden biri mi?"""
-        if not self.kategoriler:
-            return True
-        slug = (kampanya.oyun_slug or "").strip().lower()
-        ad = (kampanya.oyun_adi or "").strip().lower()
-        return (bool(slug) and slug in self.kategoriler) or (bool(ad) and ad in self.kategoriler)
+        return kategori_uygun(kampanya, self.kategoriler)
 
     def hedef_drop_al(self, kampanya: "KampanyaOzet") -> Optional[DropBilgisi]:
         """Kampanya icin izlenecek drop'u dondurur; kullanici secimi varsa ona oncelik verir."""
@@ -284,7 +313,7 @@ class DropMiner:
 
             # game object
             if "game" in kamp and isinstance(kamp["game"], str):
-                kamp["game"] = {"name": kamp["game"], "displayName": kamp["game"], "id": kamp.get("game_id", ""), "slug": kamp.get("slug", "rust")}
+                kamp["game"] = {"name": kamp["game"], "displayName": kamp["game"], "id": kamp.get("game_id", ""), "slug": kamp.get("slug") or ""}
             
             normalized.append(kamp)
         return normalized
@@ -981,7 +1010,9 @@ class DropMiner:
                             self._log(f"Kick drop başarıyla talep edildi: {drop.drop_adi}")
                         else:
                             setattr(drop, "_integrity_loglandi", True)
-                            self._log(f"Kick drop talep edilemedi: {drop.drop_adi}")
+                            hata = getattr(self.kick_api, "son_talep_hatasi", "")
+                            ek = f" — {hata}" if hata else ""
+                            self._log(f"Kick drop talep edilemedi: {drop.drop_adi}{ek}")
                         continue
 
                     claim_id = drop.talep_id
@@ -998,11 +1029,14 @@ class DropMiner:
                         if sonuc == "INTEGRITY_REQUIRED":
                             drop.talep_edilebilir = True
                             self._talep_engel[drop.drop_id] = time.monotonic() + 1800
+                            acildi = self._talep_sayfasini_ac(drop)
                             if zorla_log or drop.drop_id not in self._talep_engel_bildirildi:
                                 self._talep_engel_bildirildi.add(drop.drop_id)
                                 self._log(f"{drop.drop_adi} (%100 tamamlandı!) Twitch bot koruması (integrity) otomatik talebi engelliyor.")
-                                self._log("Talep sayfası tarayıcıda açıldı: twitch.tv/drops/inventory → 'Talep Et' düğmesine bir kez bas.")
-                            self._talep_sayfasini_ac(drop)
+                                if acildi:
+                                    self._log("Talep sayfası tarayıcıda açıldı: twitch.tv/drops/inventory → 'Talep Et' düğmesine bir kez bas.")
+                                else:
+                                    self._log("Tarayıcıdaki twitch.tv/drops/inventory sekmesinde 'Talep Et' düğmesine bir kez bas.")
                         elif sonuc is True:
                             drop.talep_edildi = True
                             drop.talep_edilebilir = False
@@ -1012,15 +1046,20 @@ class DropMiner:
                                 setattr(drop, "_integrity_loglandi", True)
                                 self._log(f"Drop talep edilemedi (önceden alınmış veya kısıtlı): {drop.drop_adi}")
 
-    def _talep_sayfasini_ac(self, drop: "DropBilgisi") -> None:
-        """Twitch talebi integrity nedeniyle engellendiğinde envanter sayfasını bir kez açar."""
+    def _talep_sayfasini_ac(self, drop: "DropBilgisi") -> bool:
+        """Twitch talebi integrity nedeniyle engellendiğinde envanter sayfasını bir kez açar.
+
+        Sayfa bu drop için daha önce açıldıysa tekrar sekme açmaz; False döner.
+        """
         if drop.drop_id in self._talep_sayfasi_acilan:
-            return
+            return False
         self._talep_sayfasi_acilan.add(drop.drop_id)
         try:
             webbrowser.open("https://www.twitch.tv/drops/inventory")
+            return True
         except Exception as e:  # noqa: BLE001
             logger.warning(f"Talep sayfası açılamadı: {e}")
+            return False
 
     def _drop_parse_et(
         self,
@@ -1334,7 +1373,7 @@ class DropMiner:
             return None
 
         # 2. General Drops ise (ACL yok): Herhangi canlı Rust kanalını izleyebiliriz!
-        slug = kampanya.oyun_slug or "rust"
+        slug = (kampanya.oyun_slug or "").strip()
         if not slug:
             slug_sonuc = await self.api.oyun_slug_bul(kampanya.oyun_adi)
             if slug_sonuc:
@@ -1682,9 +1721,12 @@ class DropMiner:
                                 self.aktif_drop.talep_edilebilir = True
                                 self._talep_engel[self.aktif_drop.drop_id] = time.monotonic() + 1800
                                 self._talep_engel_bildirildi.add(self.aktif_drop.drop_id)
+                                acildi = self._talep_sayfasini_ac(self.aktif_drop)
                                 self._log(f"{self.aktif_drop.drop_adi} (%100 tamamlandı!) Twitch bot koruması (integrity) otomatik talebi engelliyor.")
-                                self._log("Talep sayfası tarayıcıda açıldı: twitch.tv/drops/inventory → 'Talep Et' düğmesine bir kez bas.")
-                                self._talep_sayfasini_ac(self.aktif_drop)
+                                if acildi:
+                                    self._log("Talep sayfası tarayıcıda açıldı: twitch.tv/drops/inventory → 'Talep Et' düğmesine bir kez bas.")
+                                else:
+                                    self._log("Tarayıcıdaki twitch.tv/drops/inventory sekmesinde 'Talep Et' düğmesine bir kez bas.")
                             elif sonuc is True:
                                 self.aktif_drop.talep_edildi = True
                                 self.aktif_drop.talep_edilebilir = False

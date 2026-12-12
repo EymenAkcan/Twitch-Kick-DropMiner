@@ -37,6 +37,7 @@ class KickAPI:
             token = token[7:].strip()
         self.session_token: str = token
         self.kullanici_adi: str = ""
+        self.son_talep_hatasi: str = ""
         self._oturum: Optional[aiohttp.ClientSession] = None
 
     # ------------------------------------------------------------------ oturum
@@ -221,6 +222,7 @@ class KickAPI:
     # ------------------------------------------------------------------ talep
     async def drop_talep_et(self, kampanya_id: str, reward_id: str) -> bool:
         """Kazanılmış bir Kick drop ödülünü talep eder."""
+        self.son_talep_hatasi = ""
         durum, veri = await self._istek(
             "POST",
             f"{KICK_BASE}/drops/claim",
@@ -228,6 +230,15 @@ class KickAPI:
         )
         if durum in (200, 201, 204):
             return True
+        detay = ""
+        if isinstance(veri, dict):
+            veri_d = veri.get("data") if isinstance(veri.get("data"), dict) else {}
+            detay = str(
+                veri_d.get("details") or veri_d.get("error") or veri.get("message") or ""
+            ).strip()
+        if "accounts" in detay.lower() and "connect" in detay.lower():
+            detay += " — Kick hesabını oyun hesabına bağla (kick.facepunch.com)."
+        self.son_talep_hatasi = detay or f"HTTP {durum}"
         logger.warning(f"Kick drop talebi basarisiz (HTTP {durum}): {veri}")
         return False
 
