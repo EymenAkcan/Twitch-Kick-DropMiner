@@ -1571,13 +1571,13 @@ class DropMiner:
                 continue
             aday_kanallar.append(node)
 
-        # Başlığında drops/drop geçenleri öne al
+        # Başlığında drops/drop geçenleri ve Türkçe etiketli kanalları öne al
         def _oncelik_puani(n: dict) -> tuple:
-            bcast = n.get("broadcaster") or {}
             baslik = (n.get("title") or "").lower()
             drop_var = "drop" in baslik
+            turkce = self._twitch_turkce_mi(n)
             izleyici = n.get("viewersCount", 0)
-            return (drop_var, izleyici)
+            return (drop_var, turkce, izleyici)
 
         aday_kanallar.sort(key=_oncelik_puani, reverse=True)
 
@@ -1608,6 +1608,24 @@ class DropMiner:
             )
 
         return None
+
+    @staticmethod
+    def _twitch_turkce_mi(node: dict) -> bool:
+        """Twitch kanalının etiketlerinde Türkçe işareti var mı?"""
+        etiketler = list(node.get("freeformTags") or []) + list(node.get("curatedTags") or [])
+        for etiket in etiketler:
+            if isinstance(etiket, dict):
+                ad = str(etiket.get("name") or etiket.get("id") or "")
+            else:
+                ad = str(etiket or "")
+            ad = ad.strip().lower()
+            if not ad:
+                continue
+            if ad in ("tr", "turkish", "türkçe", "turkce", "türkiye", "turkiye"):
+                return True
+            if "türk" in ad or "turk" in ad:
+                return True
+        return False
 
     @staticmethod
     def _kick_turkce_mi(kanal: dict) -> bool:
@@ -1661,7 +1679,6 @@ class DropMiner:
                     platform="kick",
                 )
                 if self._kick_turkce_mi(canli):
-                    self._log(f"Türkçe yayıncı seçildi: {kanal.kanal_adi}")
                     en_iyi = kanal
                     break
                 if en_iyi is None:
@@ -1711,7 +1728,6 @@ class DropMiner:
                 )
                 # Türkçe yayın yapan kanallar öncelikli
                 if self._kick_turkce_mi(canli):
-                    self._log(f"Türkçe yayıncı seçildi: {kanal.kanal_adi}")
                     return kanal
                 if en_iyi is None:
                     en_iyi = kanal

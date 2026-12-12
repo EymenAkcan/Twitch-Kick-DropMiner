@@ -828,10 +828,6 @@ class DropMinerGUI:
             kick, text=t("kick_sandik_oduller"), command=self._kick_odulleri_penceresi
         )
         self.kick_odul_btn.pack(side=tk.LEFT, padx=(0, 4))
-        self.kick_izle_btn = ttk.Button(
-            kick, text=t("tarayicida_izle"), command=self._kick_tarayicida_izle
-        )
-        self.kick_izle_btn.pack(side=tk.LEFT, padx=(0, 4))
         self.kick_drop_btn = ttk.Button(
             kick, text=t("kick_drop_sayfasi"), command=self._kick_drop_sayfasini_ac
         )
@@ -1481,32 +1477,6 @@ class DropMinerGUI:
         """Kick drop kampanyaları sayfasını açar."""
         webbrowser.open("https://kick.com/drops/campaigns")
         self._log_yaz(t("kick_drop_sayfasi_acildi"))
-
-    def _kick_tarayicida_izle(self) -> None:
-        """Canlı Kick yayınını tarayıcıda açar; izleme süresi gerçek oynatıcıdan sayılır."""
-        if self.miner is None or self._async_loop is None:
-            webbrowser.open("https://kick.com/drops/campaigns")
-            return
-        self._log_yaz(t("kick_kanal_araniyor"))
-
-        async def _bul() -> None:
-            kanal = None
-            try:
-                kanal = await self.miner._kick_genel_kanal_bul()
-            except Exception:  # noqa: BLE001
-                kanal = None
-
-            def _ac() -> None:
-                if kanal is not None:
-                    webbrowser.open(f"https://kick.com/{kanal.kanal_login}")
-                    self._log_yaz(t("kick_tarayicida_acildi", kanal=kanal.kanal_adi))
-                else:
-                    webbrowser.open("https://kick.com/drops/campaigns")
-                    self._log_yaz(t("kick_canli_yok"))
-
-            self._gui_kuyruk.put(_ac)
-
-        asyncio.run_coroutine_threadsafe(_bul(), self._async_loop)
 
     def _kick_odulleri_penceresi(self) -> None:
         """Kick görev/sandık ve kazanılmış ödülleri gösteren pencereyi açar."""

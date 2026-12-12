@@ -15,7 +15,6 @@ Twitch ve Kick üzerinde Rust drop'larını otomatik izleyen masaüstü uygulama
 - **Kick Sandık & Ödüller**: günlük sandık görevleri, açılmamış sandıklar ve hesaba geçmiş ödüller görüntülenir; görev ödülü talep edilebilir ve sandıklar açılabilir
 - Kick sandık görevleri drop kampanyaları listesinde **Kick** olarak görünür; ilerleme Kick API'sinden gelir ve alınmış görevler listeden kaldırılır
 - Kick izlenirken Türkçe yayın yapan kanallar tercih edilir (kanal dili/etiketleri `tr`, `türkçe`, `turkish` ise öne alınır)
-- **Tarayıcıda İzle**: canlı Kick yayınını tarayıcıda açar (isteğe bağlı; arka plan izleme zaten çalışır)
 - Drop listesini Tümü / Twitch / Kick olarak filtreleme; seçim hatırlanır
 - Kategori listesinden oyun seçimi; varsayılan olarak yalnızca Rust açıktır, Ctrl ile birden fazla kategori seçilebilir
 - Drop seçim listesinden izlenecek drop'u elle seçme ("Seçileni İzle") veya otomatik seçime dönme
