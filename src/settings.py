@@ -14,7 +14,7 @@ AYAR_SURUMU = 2
 VARSAYILAN_AYARLAR: dict[str, Any] = {
     "istek_araligi_saniye": 20,
     "otomatik_baslat": True,
-    "otomatik_talep": True,
+    "otomatik_talep": False,
     "tema": "karanlik",          # karanlik | acik | sistem
     "dil": "tr",                 # tr | en
     "kapatinca_arka_planda": True,
@@ -46,7 +46,7 @@ class Ayarlar:
             self.kaydet()
             return
         try:
-            with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+            with open(SETTINGS_FILE, "r", encoding="utf-8-sig") as f:
                 veri = json.load(f)
             self.istek_araligi_saniye = int(veri.get(
                 "istek_araligi_saniye", VARSAYILAN_AYARLAR["istek_araligi_saniye"]

@@ -1167,8 +1167,27 @@ class DropMiner:
     ) -> None:
         """Canli kanallardan AvailableDrops ile yeni kampanyalari kesfeder.
         Inventory'de gorunnmeyen streamer-specific drop'lari bu sekilde bulur."""
-        oyun_sluglar: set[str] = {"rust"}
-        oyun_bilgi: dict[str, tuple[str, str]] = {"rust": ("Rust", "263490")}
+        oyun_sluglar: set[str] = set()
+        oyun_bilgi: dict[str, tuple[str, str]] = {}
+        kategoriler = {
+            str(k).strip().lower()
+            for k in getattr(self, "kategoriler", set())
+            if str(k).strip()
+        }
+        if not kategoriler:
+            kategoriler = {"rust"}
+        for kategori in kategoriler:
+            slug = kategori if " " not in kategori else ""
+            if not slug:
+                try:
+                    slug = await self.api.oyun_slug_bul(kategori) or ""
+                except Exception:
+                    slug = ""
+            if not slug:
+                continue
+            oyun_sluglar.add(slug)
+            if slug == "rust":
+                oyun_bilgi[slug] = ("Rust", "263490")
         for k in sonuclar:
             if k.oyun_slug:
                 oyun_sluglar.add(k.oyun_slug)

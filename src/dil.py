@@ -42,6 +42,37 @@ METINLER: dict[str, dict[str, str]] = {
         "ayarlar_token_ipucu": "Twitch auth-token ve Kick session_token değerlerini buradan girebilirsin. Kaydettiğinde otomatik doğrulanır.",
         "ayarlar_talep_baslik": "Talep bilgisi",
         "ayarlar_talep_bilgi": "Twitch bot koruması (integrity) otomatik talebi engellerse envanter sayfası açılır; oradaki 'Talep Et' düğmesine bir kez basman yeterli. Kick'te ödül reddedilirse neden logda yazar; Rust ödülleri için hesabını kick.facepunch.com üzerinden bağlaman gerekir.",
+        "talep_rehberi": "Adım Adım Talep Rehberi",
+        "talep_rehberi_baslik": "Drop talep rehberi",
+        "talep_rehberi_mesaj": (
+            "Droplar %100 olunca otomatik talep denenir; Twitch bot koruması engellerse tek tık gerekir.\n\n"
+            "TWITCH (Rust dahil):\n"
+            "1) https://twitch.facepunch.com adresine gir; Steam ve Twitch hesabını bağla.\n"
+            "2) https://www.twitch.tv/drops/inventory sayfasını aç.\n"
+            "3) 'Talep Et' düğmesine bas; ödül birkaç dakika içinde Steam envanterine düşer.\n\n"
+            "KICK:\n"
+            "1) https://kick.facepunch.com adresine gir; Steam ve Kick hesabını bağla.\n"
+            "2) kick.com/drops sayfasını veya ilgili kampanyayı aç.\n"
+            "3) 'Claim / Talep Et' düğmesine bas.\n\n"
+            "FACE PUNCH HESABI:\n"
+            "- Rust ödülleri Steam'e gider; Facepunch hesabında Steam bağlantısı zorunludur.\n"
+            "- Twitch ve Kick bağlantıları ayrıdır; biri diğerini kapsamaz.\n"
+            "- Eksik ödül varsa twitch.facepunch.com üzerinden 'Check for Missing Drops' kullan."
+        ),
+        "aktif_drop_bul": "Aktif Drop Bul",
+        "aktif_drop_taraniyor": "Aktif droplar taranıyor... (canlı kanallar ve seçili kategoriler)",
+        "drop_bulunamadi": "Bu filtrede aktif drop bulunamadı.",
+        "kick_talep_baslatildi": "Kick dropları talep ediliyor...",
+        "token_gerekli": "Twitch veya Kick token'ı gerekli. Ayarlar'dan token girip 'Kaydet' düğmesine bas.",
+        "token_gerekli_tablo": "Token girilmedi. Drop kampanyaları gizlendi; Ayarlar'dan Twitch/Kick token'ı ekleyin.",
+        "hesap_yeniden_baglaniyor": "Hesap değişti; yeniden bağlanıyor...",
+        "kick_token_gerekli": "Kick oturum token'ı gerekli. Ayarlar'dan girip 'Kaydet' düğmesine bas.",
+        "token_silme_onay": "Twitch token'ını silmek istediğine emin misin? Twitch devre dışı kalacak.",
+        "kick_token_silme_onay": "Kick token'ını silmek istediğine emin misin? Kick devre dışı kalacak.",
+        "token_silindi": "Twitch token silindi; Twitch devre dışı.",
+        "kick_token_silindi": "Kick token silindi; Kick devre dışı.",
+        "token_yok_uyari": "Hiçbir token girilmedi. Uygulama token girilene kadar drop göstermez ve madencilik yapmaz.",
+        "hesap_ayarlari": "Hesap Ayarları",
         "yapistir": "Yapıştır",
         "kick_token_nasil_baslik": "Kick token nasıl alınır?",
         "kick_token_nasil_mesaj": "kick.com'a giriş yapın → F12 → Application (Uygulama) → Cookies → https://kick.com → session_token değerini kopyalayın.\n\nUygulamada Kick satırındaki 'Yapıştır' düğmesiyle ekleyip 'Bağlan'a basın.",
@@ -209,6 +240,37 @@ METINLER: dict[str, dict[str, str]] = {
         "ayarlar_token_ipucu": "Enter your Twitch auth-token and Kick session_token here. They are verified automatically when saved.",
         "ayarlar_talep_baslik": "Claim info",
         "ayarlar_talep_bilgi": "If Twitch bot protection (integrity) blocks automatic claiming, the inventory page opens; click 'Claim' there once. If Kick rejects a reward, the reason is shown in the log; Rust rewards require linking your account at kick.facepunch.com.",
+        "talep_rehberi": "Step-by-Step Claim Guide",
+        "talep_rehberi_baslik": "Drop claim guide",
+        "talep_rehberi_mesaj": (
+            "The app tries to claim automatically at 100%; if Twitch bot protection blocks it, one click is needed.\n\n"
+            "TWITCH (including Rust):\n"
+            "1) Open https://twitch.facepunch.com and link your Steam and Twitch accounts.\n"
+            "2) Open https://www.twitch.tv/drops/inventory.\n"
+            "3) Click 'Claim'; the reward lands in your Steam inventory within minutes.\n\n"
+            "KICK:\n"
+            "1) Open https://kick.facepunch.com and link your Steam and Kick accounts.\n"
+            "2) Open kick.com/drops or the relevant campaign page.\n"
+            "3) Click 'Claim'.\n\n"
+            "FACE PUNCH ACCOUNT:\n"
+            "- Rust rewards go to Steam; a Steam link on your Facepunch account is required.\n"
+            "- Twitch and Kick links are separate; one does not cover the other.\n"
+            "- If a reward is missing, use 'Check for Missing Drops' on twitch.facepunch.com."
+        ),
+        "aktif_drop_bul": "Find Active Drops",
+        "aktif_drop_taraniyor": "Scanning for active drops... (live channels and selected categories)",
+        "drop_bulunamadi": "No active drops found for this filter.",
+        "kick_talep_baslatildi": "Claiming Kick drops...",
+        "token_gerekli": "A Twitch or Kick token is required. Enter one in Settings and press 'Save'.",
+        "token_gerekli_tablo": "No token entered. Drop campaigns are hidden; add a Twitch/Kick token in Settings.",
+        "hesap_yeniden_baglaniyor": "Account changed; reconnecting...",
+        "kick_token_gerekli": "A Kick session token is required. Enter it in Settings and press 'Save'.",
+        "token_silme_onay": "Delete the Twitch token? Twitch will be disabled.",
+        "kick_token_silme_onay": "Delete the Kick token? Kick will be disabled.",
+        "token_silindi": "Twitch token removed; Twitch disabled.",
+        "kick_token_silindi": "Kick token removed; Kick disabled.",
+        "token_yok_uyari": "No token entered. Until you add one, the app shows no drops and cannot mine.",
+        "hesap_ayarlari": "Account Settings",
         "yapistir": "Paste",
         "kick_token_nasil_baslik": "How to get a Kick token?",
         "kick_token_nasil_mesaj": "Log in at kick.com → F12 → Application → Cookies → https://kick.com → copy the session_token value.\n\nPaste it with the 'Paste' button on the Kick row and press 'Connect'.",

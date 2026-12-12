@@ -14,7 +14,7 @@ def _auth_oku() -> dict[str, Any]:
     if not AUTH_FILE.exists():
         return {}
     try:
-        with open(AUTH_FILE, "r", encoding="utf-8") as f:
+        with open(AUTH_FILE, "r", encoding="utf-8-sig") as f:
             veri = json.load(f)
         return veri if isinstance(veri, dict) else {}
     except (json.JSONDecodeError, OSError) as e:
@@ -79,3 +79,27 @@ def token_sil() -> None:
             logger.info("auth.json silindi.")
         except OSError as e:
             logger.error(f"auth.json silinirken hata: {e}")
+
+
+def token_kaldir() -> bool:
+    """Twitch token'ını auth.json'dan kaldırır (Kick token'ını korur)."""
+    veri = _auth_oku()
+    if "auth_token" not in veri:
+        return True
+    veri.pop("auth_token", None)
+    if _auth_yaz(veri):
+        logger.info("Twitch token auth.json'dan kaldirildi.")
+        return True
+    return False
+
+
+def kick_token_kaldir() -> bool:
+    """Kick token'ını auth.json'dan kaldırır (Twitch token'ını korur)."""
+    veri = _auth_oku()
+    if "kick_token" not in veri:
+        return True
+    veri.pop("kick_token", None)
+    if _auth_yaz(veri):
+        logger.info("Kick token auth.json'dan kaldirildi.")
+        return True
+    return False
