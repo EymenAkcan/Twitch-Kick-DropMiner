@@ -9,7 +9,7 @@ Twitch ve Kick üzerinde Rust drop'larını otomatik izleyen masaüstü uygulama
 
 ## Özellikler
 
-- Twitch ve Kick hesaplarını aynı arayüzden, ayrı satırlarda bağlama; token girişi yalnızca **Ayarlar → Hesaplar** bölümündedir
+- Twitch ve Kick hesaplarını aynı arayüzden, ayrı satırlarda bağlama; token girişi ana ekrandaki hesap satırlarındadır
 - Drop listesini Tümü / Twitch / Kick olarak filtreleme; seçim hatırlanır
 - Kategori listesinden oyun seçimi; varsayılan olarak yalnızca Rust açıktır, Ctrl ile birden fazla kategori seçilebilir
 - Drop seçim listesinden izlenecek drop'u elle seçme ("Seçileni İzle") veya otomatik seçime dönme
@@ -26,7 +26,7 @@ Twitch ve Kick üzerinde Rust drop'larını otomatik izleyen masaüstü uygulama
 - Yenilemede ilerleme sıfırlanmaz
 - Türkçe / İngilizce arayüz, karanlık / açık / sistem teması
 - Yeşil ilerleme göstergeleri, çalışma durumu göstergesi, isteğe bağlı arka planda çalışma
-- Ayarlar; tema, dil ve tepsi davranışının yanında Twitch/Kick token alanlarını da içerir; kaydedince token'lar otomatik doğrulanır
+- Ayarlar; tema, dil ve tepsi davranışını içerir
 
 ## Kurulum
 
@@ -48,9 +48,9 @@ pyinstaller TKdropminer.spec
 
 ## Token nasıl alınır?
 
-**Twitch:** Tarayıcıda twitch.tv'ye giriş yapın → `F12` → Application → Local Storage → `https://www.twitch.tv` → `auth-token` değerini kopyalayın → **Ayarlar → Hesaplar** bölümünde "Yapıştır" düğmesine basıp "Kaydet" deyin.
+**Twitch:** Tarayıcıda twitch.tv'ye giriş yapın → `F12` → Application → Local Storage → `https://www.twitch.tv` → `auth-token` değerini kopyalayın → ana ekrandaki Twitch satırında "Yapıştır" düğmesine basıp "Bağlan" deyin.
 
-**Kick:** kick.com'a giriş yapın → `F12` → Application → Cookies → `https://kick.com` → `session_token` değerini kopyalayın → **Ayarlar → Hesaplar** bölümünde "Yapıştır" düğmesine basıp "Kaydet" deyin.
+**Kick:** kick.com'a giriş yapın → `F12` → Application → Cookies → `https://kick.com` → `session_token` değerini kopyalayın → ana ekrandaki Kick satırında "Yapıştır" düğmesine basıp "Bağlan" deyin.
 
 Token'lar `auth.json` dosyasında saklanır ve `.gitignore` ile depo dışında tutulur.
 
@@ -64,7 +64,7 @@ docs\       Ekran görüntüleri
 
 ## English
 
-TKdropminer is a desktop tool that automatically watches Rust Twitch/Kick drops. It supports both platforms, shows real server-side progress, and helps you claim completed drops. The drop list can be filtered by platform (All / Twitch / Kick) and by game category (Rust is selected by default, other categories can be added with Ctrl). "Find Active Drops" scans live channels and selected categories for new campaigns, and a "Claim Guide" button walks through linking Twitch/Kick/Facepunch accounts and claiming rewards. Tokens are entered only in Settings → Accounts; if no token is present the tables stay hidden. Because Twitch's bot protection may block automatic claiming, the app opens the inventory page and a single manual click claims the drop. Interface is available in Turkish and English. When closed, it keeps running in the Windows system tray; click the tray icon to reopen the window.
+TKdropminer is a desktop tool that automatically watches Rust Twitch/Kick drops. It supports both platforms, shows real server-side progress, and helps you claim completed drops. The drop list can be filtered by platform (All / Twitch / Kick) and by game category (Rust is selected by default, other categories can be added with Ctrl). "Find Active Drops" scans live channels and selected categories for new campaigns, and a "Claim Guide" button walks through linking Twitch/Kick/Facepunch accounts and claiming rewards. Tokens are entered on the account rows of the main screen; if no token is present the tables stay hidden. Because Twitch's bot protection may block automatic claiming, the app opens the inventory page and a single manual click claims the drop. Interface is available in Turkish and English. When closed, it keeps running in the Windows system tray; click the tray icon to reopen the window.
 
 **Warning:** Automating watch time may violate the Twitch/Kick Terms of Service and could get your account suspended. Use at your own risk. Never share your auth token.
 
