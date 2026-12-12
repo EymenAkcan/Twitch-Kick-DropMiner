@@ -830,34 +830,39 @@ class DropMinerGUI:
         self._platform_bar: dict[str, ttk.Progressbar] = {}
         self._platform_yuzde: dict[str, ttk.Label] = {}
 
+        govde = ttk.Frame(cerceve)
+        govde.pack(fill=tk.X, expand=True)
+
+        # Rehber düğmesi satırların karşısında (sağda), altında değil.
+        self.rehber_btn = ttk.Button(
+            govde, text=t("talep_rehberi"), command=self._talep_rehberi_goster
+        )
+        self.rehber_btn.pack(side=tk.RIGHT, padx=(16, 0))
+
+        sol = ttk.Frame(govde)
+        sol.pack(side=tk.LEFT, fill=tk.X, expand=True)
+
         for platform, ad, rozet_stil, bar_stil in (
             ("twitch", "Twitch", "TwitchRozet.TLabel", "Twitch.Horizontal.TProgressbar"),
             ("kick", "Kick", "KickRozet.TLabel", "Kick.Horizontal.TProgressbar"),
         ):
-            satir = ttk.Frame(cerceve)
+            satir = ttk.Frame(sol)
             satir.pack(fill=tk.X, pady=1)
             ttk.Label(satir, text=ad, style=rozet_stil, width=8).pack(side=tk.LEFT)
-            kanal = ttk.Label(satir, text="", width=16, anchor="w")
+            kanal = ttk.Label(satir, text="", width=14, anchor="w")
             kanal.pack(side=tk.LEFT)
-            aktif = ttk.Label(satir, text="", width=30, anchor="w")
+            aktif = ttk.Label(satir, text="", width=26, anchor="w")
             aktif.pack(side=tk.LEFT)
             bar = ttk.Progressbar(
-                satir, mode="determinate", maximum=100, style=bar_stil, length=460
+                satir, mode="determinate", maximum=100, style=bar_stil, length=600
             )
-            bar.pack(side=tk.LEFT, padx=(8, 6))
-            yuzde = ttk.Label(satir, text="%0", width=18, anchor="w")
+            bar.pack(side=tk.LEFT, padx=(14, 8))
+            yuzde = ttk.Label(satir, text="%0", width=20, anchor="w")
             yuzde.pack(side=tk.LEFT)
             self._platform_kanal[platform] = kanal
             self._platform_aktif[platform] = aktif
             self._platform_bar[platform] = bar
             self._platform_yuzde[platform] = yuzde
-
-        alt = ttk.Frame(cerceve)
-        alt.pack(fill=tk.X, pady=(3, 0))
-        self.rehber_btn = ttk.Button(
-            alt, text=t("talep_rehberi"), command=self._talep_rehberi_goster
-        )
-        self.rehber_btn.pack(side=tk.RIGHT)
 
         # Eski kodla uyumluluk için Twitch bileşenleri
         self.kanal_etiketi = self._platform_kanal["twitch"]
