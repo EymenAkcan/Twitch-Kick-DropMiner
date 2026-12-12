@@ -455,7 +455,7 @@ class DropMiner:
             bilinen_ids.add(kampanya_id)
 
         # Kick görevleri / sandık ilerlemeleri (alınmış olanlar gösterilmez)
-        if time.monotonic() - self._son_gorev_zamani > 60:
+        if time.monotonic() - self._son_gorev_zamani > 20:
             self._son_gorev_zamani = time.monotonic()
             try:
                 self._son_gorevler = await self.kick_api.challenge_getir()
@@ -1111,7 +1111,7 @@ class DropMiner:
                     target_drop.talep_edilebilir = True
 
         # Kick sandık görevlerinin ilerlemesini yerel satırlara işle
-        if time.monotonic() - self._son_gorev_zamani > 60:
+        if time.monotonic() - self._son_gorev_zamani > 20:
             self._son_gorev_zamani = time.monotonic()
             try:
                 self._son_gorevler = await self.kick_api.challenge_getir()
@@ -1759,6 +1759,12 @@ class DropMiner:
             await asyncio.sleep(min(adim, kalan))
             kalan -= adim
 
+    def _hedef_korumali(self) -> bool:
+        """Manüel seçim veya Kick sandık hedefi varken otomatik öncelik değiştirmez."""
+        return bool(self.secili_drop_idleri) or str(
+            self.aktif_kampanya_id or ""
+        ).startswith("kick-gorev-")
+
     async def _oncelikli_sec(
         self, kampanyalar: list[KampanyaOzet]
     ) -> tuple[Optional[KampanyaOzet], Optional[KanalBilgisi]]:
@@ -2035,21 +2041,23 @@ class DropMiner:
                             break
 
                     dongu_sayaci += 1
-                    # Genel drop izlenirken, ara sıra öncelikli streamer yayın açmış mı kontrol et (~15 sn)
-                    periyodik_limit = max(1, int(15 / max(1, self.istek_araligi)))
-                    if not kampanya.streamer_drop and dongu_sayaci >= periyodik_limit:
-                        dongu_sayaci = 0
-                        streamer_kamp, streamer_kanal = await self._oncelikli_sec(aktif_kampanyalar)
-                        if streamer_kamp and streamer_kamp.streamer_drop and streamer_kanal:
-                            self._log(f"Öncelikli streamer yayına girdi: {streamer_kanal.kanal_adi} ({streamer_kamp.kampanya_adi})")
-                            break
+                    # Manüel seçim veya Kick sandık hedefi varken hedefi değiştirme.
+                    if not self._hedef_korumali():
+                        # Genel drop izlenirken, ara sıra öncelikli streamer yayın açmış mı kontrol et (~15 sn)
+                        periyodik_limit = max(1, int(15 / max(1, self.istek_araligi)))
+                        if not kampanya.streamer_drop and dongu_sayaci >= periyodik_limit:
+                            dongu_sayaci = 0
+                            streamer_kamp, streamer_kanal = await self._oncelikli_sec(aktif_kampanyalar)
+                            if streamer_kamp and streamer_kamp.streamer_drop and streamer_kanal:
+                                self._log(f"Öncelikli streamer yayına girdi: {streamer_kanal.kanal_adi} ({streamer_kamp.kampanya_adi})")
+                                break
 
-                    # Genel drop izlenirken, ara sıra öncelikli streamer yayın açmış mı kontrol et
-                    if not kampanya.streamer_drop and dongu_sayaci == 0:
-                        streamer_kamp, streamer_kanal = await self._oncelikli_sec(aktif_kampanyalar)
-                        if streamer_kamp and streamer_kamp.streamer_drop and streamer_kanal:
-                            self._log(f"Öncelikli streamer yayına girdi: {streamer_kanal.kanal_adi} ({streamer_kamp.kampanya_adi})")
-                            break
+                        # Genel drop izlenirken, ara sıra öncelikli streamer yayın açmış mı kontrol et
+                        if not kampanya.streamer_drop and dongu_sayaci == 0:
+                            streamer_kamp, streamer_kanal = await self._oncelikli_sec(aktif_kampanyalar)
+                            if streamer_kamp and streamer_kamp.streamer_drop and streamer_kanal:
+                                self._log(f"Öncelikli streamer yayına girdi: {streamer_kanal.kanal_adi} ({streamer_kamp.kampanya_adi})")
+                                break
 
                 self._kick_ws_durdur()
                 hata_sayaci = 0
