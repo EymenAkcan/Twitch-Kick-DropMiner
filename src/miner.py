@@ -346,14 +346,11 @@ class DropMiner:
         if self.kick_api is None:
             return False
         bilgi = await self.kick_api.izleme_bilgisi(kanal.kanal_login)
-        livestream_id = str((bilgi or {}).get("livestream_id") or "")
-        if not livestream_id:
+        vod_id = str((bilgi or {}).get("livestream_id") or "")
+        livestream_id = str(kanal.broadcast_id or "")
+        if not livestream_id or not vod_id:
             return False
-        anahtar = (
-            str(kanal.kanal_id),
-            livestream_id,
-            str((bilgi or {}).get("vod_id") or ""),
-        )
+        anahtar = (str(kanal.kanal_id), livestream_id, vod_id)
         if (
             self._kick_ws_gorevi is not None
             and not self._kick_ws_gorevi.done()
@@ -365,7 +362,7 @@ class DropMiner:
         self._kick_ws_gorevi = asyncio.create_task(
             self.kick_api.izleme_oturumu(*anahtar)
         )
-        self._log(f"Kick izleme oturumu (deneysel) başladı: {kanal.kanal_adi}")
+        self._log(f"Kick izleme oturumu başladı: {kanal.kanal_adi}")
         return True
 
     async def _kick_kampanyalari_ekle(
@@ -1664,6 +1661,7 @@ class DropMiner:
                     platform="kick",
                 )
                 if self._kick_turkce_mi(canli):
+                    self._log(f"Türkçe yayıncı seçildi: {kanal.kanal_adi}")
                     en_iyi = kanal
                     break
                 if en_iyi is None:
@@ -1713,6 +1711,7 @@ class DropMiner:
                 )
                 # Türkçe yayın yapan kanallar öncelikli
                 if self._kick_turkce_mi(canli):
+                    self._log(f"Türkçe yayıncı seçildi: {kanal.kanal_adi}")
                     return kanal
                 if en_iyi is None:
                     en_iyi = kanal

@@ -29,7 +29,7 @@ KICK_CHANNEL_URL = "https://kick.com/api/v2/channels/{slug}"
 VIEWER_TOKEN_URL = "https://websockets.kick.com/viewer/v1/token"
 VIEWER_WS_URL = "wss://websockets.kick.com/viewer/v1/connect"
 VIEWER_CLIENT_TOKEN = "e1393935a959b4020a4491574f6490129f678acdaa92760471263db43487f823"
-VIEWER_OLAY_ARALIGI = 60
+VIEWER_OLAY_ARALIGI = 120
 VIEWER_PING_ARALIGI = 30
 
 
@@ -498,14 +498,20 @@ class KickAPI:
         oturum = await self.oturum_al()
         url = f"{VIEWER_WS_URL}?token={token}"
         kanal_id: Any = int(channel_id) if str(channel_id).isdigit() else channel_id
+        yayin_id: Any = int(livestream_id) if str(livestream_id).isdigit() else livestream_id
         try:
             async with oturum.ws_connect(
                 url,
                 headers={"Origin": "https://kick.com", "User-Agent": USER_AGENT},
                 heartbeat=None,
             ) as ws:
+                # Kanal el sıkışması olmadan izleme olayı sayılmıyor.
+                await ws.send_json({
+                    "type": "channel_handshake",
+                    "data": {"message": {"channelId": str(kanal_id)}},
+                })
                 son_ping = 0.0
-                son_olay = 0.0
+                son_olay = -VIEWER_OLAY_ARALIGI
                 while True:
                     simdi = time.monotonic()
                     if simdi - son_ping >= VIEWER_PING_ARALIGI:
@@ -517,7 +523,7 @@ class KickAPI:
                             "data": {"message": {
                                 "name": "tracking.user.watch.livestream",
                                 "channel_id": kanal_id,
-                                "livestream_id": livestream_id,
+                                "livestream_id": yayin_id,
                                 "vod_id": vod_id,
                             }},
                         })

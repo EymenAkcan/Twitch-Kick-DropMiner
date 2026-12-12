@@ -19,6 +19,7 @@ VARSAYILAN_AYARLAR: dict[str, Any] = {
     "dil": "tr",                 # tr | en
     "kapatinca_arka_planda": True,
     "pencere_boyut": "1480x780",
+    "pencere_tam_ekran": True,
     "platform_filtre": "hepsi",  # hepsi | twitch | kick
     "kategoriler": ["rust"],     # izlenecek oyun slug/ad listesi (varsayilan: Rust)
 }
@@ -35,6 +36,7 @@ class Ayarlar:
         self.dil: str = VARSAYILAN_AYARLAR["dil"]
         self.kapatinca_arka_planda: bool = VARSAYILAN_AYARLAR["kapatinca_arka_planda"]
         self.pencere_boyut: str = VARSAYILAN_AYARLAR["pencere_boyut"]
+        self.pencere_tam_ekran: bool = VARSAYILAN_AYARLAR["pencere_tam_ekran"]
         self.platform_filtre: str = VARSAYILAN_AYARLAR["platform_filtre"]
         self.kategoriler: list[str] = list(VARSAYILAN_AYARLAR["kategoriler"])
         self.yukle()
@@ -75,6 +77,9 @@ class Ayarlar:
             boyut = str(veri.get("pencere_boyut", VARSAYILAN_AYARLAR["pencere_boyut"]))
             if "x" in boyut:
                 self.pencere_boyut = boyut
+            self.pencere_tam_ekran = bool(veri.get(
+                "pencere_tam_ekran", VARSAYILAN_AYARLAR["pencere_tam_ekran"]
+            ))
             filtre = str(veri.get("platform_filtre", VARSAYILAN_AYARLAR["platform_filtre"]))
             self.platform_filtre = filtre if filtre in ("hepsi", "twitch", "kick") else "hepsi"
             ham_kategoriler = veri.get("kategoriler", VARSAYILAN_AYARLAR["kategoriler"])
@@ -115,6 +120,7 @@ class Ayarlar:
                 "dil": self.dil,
                 "kapatinca_arka_planda": self.kapatinca_arka_planda,
                 "pencere_boyut": self.pencere_boyut,
+                "pencere_tam_ekran": self.pencere_tam_ekran,
                 "platform_filtre": self.platform_filtre,
                 "kategoriler": self.kategoriler,
             }

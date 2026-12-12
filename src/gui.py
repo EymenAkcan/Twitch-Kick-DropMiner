@@ -59,6 +59,11 @@ class DropMinerGUI:
         self.root.title(t("uygulama_baslik"))
         self.root.geometry(self.ayarlar.pencere_boyut)
         self.root.minsize(1380, 600)
+        if self.ayarlar.pencere_tam_ekran:
+            try:
+                self.root.state("zoomed")
+            except tk.TclError:
+                pass
 
         self.api: Optional[TwitchAPI] = None
         self.kick_api: Optional[KickAPI] = None
@@ -1892,8 +1897,6 @@ class DropMinerGUI:
         self.miner.hedef_platform = platform
         self.miner.baslat(self._async_loop)
         self._log_yaz(t("izleme_basladi", platform=t("filtre_hepsi") if platform == "hepsi" else platform.upper()))
-        if platform == "kick":
-            self._log_yaz(t("kick_izleme_ipucu"))
         self._baslat_dugmeleri_guncelle()
         self.durdur_btn.configure(state="normal")
         self._calisma_durumu_goster(True)
@@ -1952,6 +1955,7 @@ class DropMinerGUI:
         tema_secim = tk.StringVar(value=t(self.ayarlar.tema))
         dil_secim = tk.StringVar(value=DILLER[self.ayarlar.dil])
         arka_plan = tk.BooleanVar(value=self.ayarlar.kapatinca_arka_planda)
+        tam_ekran = tk.BooleanVar(value=self.ayarlar.pencere_tam_ekran)
 
         icerik = ttk.Frame(pencere, padding=12)
         icerik.pack(fill=tk.BOTH, expand=True)
@@ -1982,6 +1986,9 @@ class DropMinerGUI:
         ttk.Label(davranis, text=t("arka_plan_aciklama"), wraplength=610).grid(
             row=1, column=0, sticky="w", pady=(2, 0)
         )
+        ttk.Checkbutton(
+            davranis, text=t("tam_ekran"), variable=tam_ekran
+        ).grid(row=2, column=0, sticky="w", pady=(8, 0))
 
         # --- Talep bilgisi ---
         bilgi = ttk.LabelFrame(icerik, text=t("ayarlar_talep_baslik"), padding=8)
@@ -2010,7 +2017,12 @@ class DropMinerGUI:
             self.ayarlar.tema = secili_tema
             self.ayarlar.dil = dil_kodu
             self.ayarlar.kapatinca_arka_planda = arka_plan.get()
+            self.ayarlar.pencere_tam_ekran = tam_ekran.get()
             self.ayarlar.kaydet()
+            try:
+                self.root.state("zoomed" if self.ayarlar.pencere_tam_ekran else "normal")
+            except tk.TclError:
+                pass
 
             pencere.destroy()
             self._ayar_penceresi = None
