@@ -849,10 +849,10 @@ class DropMinerGUI:
             aktif = ttk.Label(satir, text="", width=30, anchor="w")
             aktif.pack(side=tk.LEFT)
             bar = ttk.Progressbar(
-                satir, mode="determinate", maximum=100, style=bar_stil, length=280
+                satir, mode="determinate", maximum=100, style=bar_stil, length=360
             )
             bar.pack(side=tk.LEFT, padx=(8, 6))
-            yuzde = ttk.Label(satir, text="%0", width=11)
+            yuzde = ttk.Label(satir, text="%0", width=18, anchor="w")
             yuzde.pack(side=tk.LEFT)
             self._platform_kanal[platform] = kanal
             self._platform_aktif[platform] = aktif
