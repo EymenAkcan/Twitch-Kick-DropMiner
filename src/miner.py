@@ -1811,7 +1811,7 @@ class DropMiner:
                 if not aktif_kampanyalar:
                     self._log("Mine edilecek aktif kampanya yok. 5 dakika sonra tekrar kontrol edilecek.")
                     self._ilerleme_guncelle(0, "Beklemede")
-                    self._kanal_guncelle("Yok")
+                    self._kanal_guncelle("")
                     await self._bekle_ile_kontrol(300)
                     continue
 
@@ -1823,7 +1823,7 @@ class DropMiner:
                 if not kampanya or not kanal:
                     self._log("İzlenecek canlı kanal bulunamadı. 60 saniye sonra tekrar denenecek...")
                     self._ilerleme_guncelle(0, "Canlı kanal yok")
-                    self._kanal_guncelle("Yok")
+                    self._kanal_guncelle("")
                     await self._bekle_ile_kontrol(60)
                     continue
 
@@ -2051,7 +2051,7 @@ class DropMiner:
 
         self._log("Mining döngüsü sona erdi.")
         self._ilerleme_guncelle(0, "Durduruldu")
-        self._kanal_guncelle("Yok")
+        self._kanal_guncelle("")
 
     def baslat(self, loop: asyncio.AbstractEventLoop) -> None:
         """Mining döngüsünü başlatır."""

@@ -844,14 +844,14 @@ class DropMinerGUI:
             satir = ttk.Frame(cerceve)
             satir.pack(fill=tk.X, pady=1)
             ttk.Label(satir, text=ad, style=rozet_stil, width=8).pack(side=tk.LEFT)
-            kanal = ttk.Label(satir, text=t("yok"), width=16, anchor="w")
+            kanal = ttk.Label(satir, text="", width=16, anchor="w")
             kanal.pack(side=tk.LEFT)
-            aktif = ttk.Label(satir, text=t("yok"), anchor="w")
-            aktif.pack(side=tk.LEFT, fill=tk.X, expand=True)
+            aktif = ttk.Label(satir, text="", width=30, anchor="w")
+            aktif.pack(side=tk.LEFT)
             bar = ttk.Progressbar(
-                satir, mode="determinate", maximum=100, style=bar_stil, length=170
+                satir, mode="determinate", maximum=100, style=bar_stil, length=280
             )
-            bar.pack(side=tk.LEFT, padx=(6, 6))
+            bar.pack(side=tk.LEFT, padx=(8, 6))
             yuzde = ttk.Label(satir, text="%0", width=11)
             yuzde.pack(side=tk.LEFT)
             self._platform_kanal[platform] = kanal
@@ -1143,8 +1143,8 @@ class DropMinerGUI:
         )
         for platform in ("twitch", "kick"):
             if platform in self._platform_kanal:
-                self._platform_kanal[platform].configure(text=t("yok"))
-                self._platform_aktif[platform].configure(text=t("yok"))
+                self._platform_kanal[platform].configure(text="")
+                self._platform_aktif[platform].configure(text="")
                 self._platform_bar[platform]["value"] = 0
                 self._platform_yuzde[platform].configure(text="%0")
         for btn in (
@@ -2065,8 +2065,8 @@ class DropMinerGUI:
             if miner.calisiyor:
                 miner.durdur()
         for platform in ("twitch", "kick"):
-            self._platform_kanal[platform].configure(text=t("yok"))
-            self._platform_aktif[platform].configure(text=t("yok"))
+            self._platform_kanal[platform].configure(text="")
+            self._platform_aktif[platform].configure(text="")
             self._platform_bar[platform]["value"] = 0
             self._platform_yuzde[platform].configure(text="%0")
         self._baslat_dugmeleri_guncelle()
