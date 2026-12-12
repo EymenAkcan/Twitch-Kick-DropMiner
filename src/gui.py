@@ -68,6 +68,9 @@ class DropMinerGUI:
         self.api: Optional[TwitchAPI] = None
         self.kick_api: Optional[KickAPI] = None
         self.miner: Optional[DropMiner] = None
+        self.kick_miner: Optional[DropMiner] = None
+        self._twitch_kampanyalar: list[KampanyaOzet] = []
+        self._kick_kampanyalar: list[KampanyaOzet] = []
         self._async_loop: Optional[asyncio.AbstractEventLoop] = None
         self._async_thread: Optional[threading.Thread] = None
         self._gui_kuyruk: queue.Queue[Callable[[], None]] = queue.Queue()
@@ -216,6 +219,15 @@ class DropMinerGUI:
             self._style.configure(
                 "KickRozet.TLabel", foreground="#53fc18", font=("TkDefaultFont", 9, "bold")
             )
+            self._style.configure("Twitch.TButton", foreground="#a970ff")
+            self._style.configure("Kick.TButton", foreground="#53fc18")
+            for ad, renk in (("Twitch", "#9146ff"), ("Kick", "#53fc18")):
+                self._style.configure(
+                    f"{ad}.Horizontal.TProgressbar",
+                    troughcolor=self.Kuyu_ENTRY_BG,
+                    background=renk, lightcolor=renk, darkcolor=renk,
+                    bordercolor=self.Kuyu_ENTRY_BG,
+                )
         else:
             self.root.configure(bg=self.Acik_BG)
             self._style = ttk.Style()
@@ -252,6 +264,15 @@ class DropMinerGUI:
             self._style.configure(
                 "KickRozet.TLabel", foreground="#1f9d4d", font=("TkDefaultFont", 9, "bold")
             )
+            self._style.configure("Twitch.TButton", foreground="#772ce8")
+            self._style.configure("Kick.TButton", foreground="#1f9d4d")
+            for ad, renk in (("Twitch", "#772ce8"), ("Kick", "#1f9d4d")):
+                self._style.configure(
+                    f"{ad}.Horizontal.TProgressbar",
+                    troughcolor="#d9d9d9",
+                    background=renk, lightcolor=renk, darkcolor=renk,
+                    bordercolor="#d9d9d9",
+                )
 
         # Yeşil ilerleme çubuğu (drop ilerlemesi tamamlandıkça yeşil dolar)
         self._style.configure(
@@ -348,6 +369,10 @@ class DropMinerGUI:
         kick = platform.lower() == "kick"
         satir = ttk.Frame(parent)
         satir.pack(fill=tk.X, pady=1)
+        ttk.Label(
+            satir, text=platform, width=7,
+            style="KickRozet.TLabel" if kick else "TwitchRozet.TLabel",
+        ).pack(side=tk.LEFT)
 
         if kick:
             self.kick_durumu = ttk.Label(
@@ -531,7 +556,7 @@ class DropMinerGUI:
         self.drop_listesi.bind("<Double-Button-1>", lambda _e: self._secili_dropu_izle())
 
         self._kategori_satirlari: list[tuple[str, str]] = []
-        self._drop_satirlari: list[tuple[str, str, str]] = []
+        self._drop_satirlari: list[tuple[str, str, str, str]] = []
         self._liste_guncelleniyor = False
         self._kategori_imza: tuple = ()
         self._drop_imza: tuple = ()
@@ -555,8 +580,9 @@ class DropMinerGUI:
 
     def _kategori_uygun_gui(self, kamp: KampanyaOzet) -> bool:
         """Kampanyanın oyunu seçili kategorilerden biri mi?"""
-        if self.miner is not None:
-            return self.miner.kategori_uygun(kamp)
+        hedef = self._miner_platform(kamp.platform)
+        if hedef is not None:
+            return hedef.kategori_uygun(kamp)
         return kategori_uygun(kamp, set(self.ayarlar.kategoriler))
 
     def _kategori_listesini_guncelle(self) -> None:
@@ -616,9 +642,9 @@ class DropMinerGUI:
             return
         self.ayarlar.kategoriler = secili
         self.ayarlar.kaydet()
-        if self.miner:
-            self.miner.kategoriler = set(secili)
-            self.miner._hedef_degisti = True
+        for miner in self._minerler():
+            miner.kategoriler = set(secili)
+            miner._hedef_degisti = True
         if self._son_kampanyalar:
             self._kampanyalari_guncelle(self._son_kampanyalar)
         self._drop_listesini_guncelle()
@@ -644,9 +670,9 @@ class DropMinerGUI:
         if anahtar not in self.ayarlar.kategoriler:
             self.ayarlar.kategoriler.append(anahtar)
             self.ayarlar.kaydet()
-        if self.miner:
-            self.miner.kategoriler = set(self.ayarlar.kategoriler)
-            self.miner._hedef_degisti = True
+        for miner in self._minerler():
+            miner.kategoriler = set(self.ayarlar.kategoriler)
+            miner._hedef_degisti = True
         self._kategori_imza = ()
         self._kategori_listesini_guncelle()
         if self._son_kampanyalar:
@@ -659,14 +685,16 @@ class DropMinerGUI:
         if not hasattr(self, "drop_listesi"):
             return
         secili_id = None
-        if self.miner and self.miner.secili_drop_idleri:
-            secili_id = self.miner.secili_drop_idleri[0]
-        elif self.drop_listesi.curselection():
+        for miner in self._minerler():
+            if miner.secili_drop_idleri:
+                secili_id = miner.secili_drop_idleri[0]
+                break
+        if secili_id is None and self.drop_listesi.curselection():
             idx = self.drop_listesi.curselection()[0]
             if idx < len(self._drop_satirlari):
                 secili_id = self._drop_satirlari[idx][0]
 
-        satirlar: list[tuple[str, str, str]] = []
+        satirlar: list[tuple[str, str, str, str]] = []
         for kamp in self._son_kampanyalar:
             if self._platform_filtre != "hepsi" and kamp.platform != self._platform_filtre:
                 continue
@@ -679,9 +707,9 @@ class DropMinerGUI:
                 metin = (
                     f"[{etiket}] {d.drop_adi} · {d.mevcut_dakika}/{d.gereken_dakika} dk"
                 )
-                satirlar.append((d.drop_id, kamp.kampanya_id, metin))
+                satirlar.append((d.drop_id, kamp.kampanya_id, kamp.platform, metin))
 
-        imza = tuple((s[0], s[2]) for s in satirlar)
+        imza = tuple((s[0], s[3]) for s in satirlar)
         if imza == self._drop_imza:
             return
         self._drop_imza = imza
@@ -690,7 +718,7 @@ class DropMinerGUI:
         try:
             self.drop_listesi.delete(0, tk.END)
             self._drop_satirlari = satirlar
-            for i, (did, _kid, metin) in enumerate(satirlar):
+            for i, (did, _kid, _plat, metin) in enumerate(satirlar):
                 self.drop_listesi.insert(tk.END, metin)
                 if secili_id and did == secili_id:
                     self.drop_listesi.selection_set(i)
@@ -699,69 +727,83 @@ class DropMinerGUI:
             self._liste_guncelleniyor = False
 
     def _secili_dropu_izle(self) -> None:
-        """Listeden seçilen drop'u öncelikli izleme hedefi yapar."""
+        """Listeden seçilen drop'u ilgili platformda öncelikli izleme hedefi yapar."""
         if not hasattr(self, "drop_listesi"):
             return
         secim = self.drop_listesi.curselection()
         if not secim or secim[0] >= len(self._drop_satirlari):
             self._log_yaz(t("drop_sec_once"))
             return
-        if self.miner is None:
+        drop_id, _kamp_id, platform, metin = self._drop_satirlari[secim[0]]
+        miner = self._miner_platform(platform)
+        if miner is None:
             self._log_yaz(t("once_giris"))
             return
-        drop_id, _kamp_id, metin = self._drop_satirlari[secim[0]]
-        self.miner.secili_drop_idleri = [drop_id]
-        self.miner._hedef_degisti = True
+        for diger in self._minerler():
+            if diger is not miner:
+                diger.secili_drop_idleri = []
+        miner.secili_drop_idleri = [drop_id]
+        miner._hedef_degisti = True
         self._log_yaz(t("drop_secildi", drop=metin))
 
     def _otomatik_sec(self) -> None:
         """Öncelikli drop seçimini kaldırır, otomatik seçime döner."""
-        if self.miner is None:
+        if not self._minerler():
             return
-        self.miner.secili_drop_idleri = []
-        self.miner._hedef_degisti = True
+        for miner in self._minerler():
+            miner.secili_drop_idleri = []
+            miner._hedef_degisti = True
         if hasattr(self, "drop_listesi"):
             self.drop_listesi.selection_clear(0, tk.END)
         self._log_yaz(t("otomatik_secildi"))
 
     def _durum_paneli_olustur(self, parent: ttk.Frame) -> None:
-        """İzleme durumu ve ilerleme çubuğunu oluşturur."""
+        """Platform başına izleme durumu ve ilerleme çubuklarını oluşturur."""
         cerceve = ttk.LabelFrame(parent, text=t("izleme_durumu"), padding=5)
         cerceve.pack(fill=tk.X, pady=(0, 5))
 
-        ust_satir = ttk.Frame(cerceve)
-        ust_satir.pack(fill=tk.X)
-
-        ttk.Label(ust_satir, text=t("platform") + ":").pack(side=tk.LEFT, padx=(0, 5))
-        self.aktif_platform_etiketi = ttk.Label(
-            ust_satir, text=t("yok"), font=("TkDefaultFont", 9, "bold")
-        )
-        self.aktif_platform_etiketi.pack(side=tk.LEFT, padx=(0, 20))
-
-        ttk.Label(ust_satir, text=t("kanal")).pack(side=tk.LEFT, padx=(0, 5))
-        self.kanal_etiketi = ttk.Label(ust_satir, text=t("yok"), font=("TkDefaultFont", 9, "bold"))
-        self.kanal_etiketi.pack(side=tk.LEFT, padx=(0, 20))
-
-        ttk.Label(ust_satir, text=t("aktif_drop")).pack(side=tk.LEFT, padx=(0, 5))
-        self.aktif_drop_etiketi = ttk.Label(ust_satir, text=t("yok"))
-        self.aktif_drop_etiketi.pack(side=tk.LEFT)
-
+        baslik = ttk.Frame(cerceve)
+        baslik.pack(fill=tk.X, pady=(0, 3))
         self.rehber_btn = ttk.Button(
-            ust_satir, text=t("talep_rehberi"), command=self._talep_rehberi_goster
+            baslik, text=t("talep_rehberi"), command=self._talep_rehberi_goster
         )
         self.rehber_btn.pack(side=tk.RIGHT)
 
-        alt_satir = ttk.Frame(cerceve)
-        alt_satir.pack(fill=tk.X, pady=(5, 0))
+        self._platform_durum: dict[str, ttk.Label] = {}
+        self._platform_kanal: dict[str, ttk.Label] = {}
+        self._platform_aktif: dict[str, ttk.Label] = {}
+        self._platform_bar: dict[str, ttk.Progressbar] = {}
+        self._platform_yuzde: dict[str, ttk.Label] = {}
 
-        self.ilerleme_cubugu = ttk.Progressbar(
-            alt_satir, mode="determinate", maximum=100,
-            style="Yesil.Horizontal.TProgressbar",
-        )
-        self.ilerleme_cubugu.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 10))
+        for platform, ad, rozet_stil, bar_stil in (
+            ("twitch", "Twitch", "TwitchRozet.TLabel", "Twitch.Horizontal.TProgressbar"),
+            ("kick", "Kick", "KickRozet.TLabel", "Kick.Horizontal.TProgressbar"),
+        ):
+            satir = ttk.Frame(cerceve)
+            satir.pack(fill=tk.X, pady=1)
+            ttk.Label(satir, text=ad, style=rozet_stil, width=8).pack(side=tk.LEFT)
+            durum = ttk.Label(satir, text=t("bagli_degil"), foreground="red", width=16, anchor="w")
+            durum.pack(side=tk.LEFT)
+            kanal = ttk.Label(satir, text=t("yok"), width=18, anchor="w")
+            kanal.pack(side=tk.LEFT)
+            aktif = ttk.Label(satir, text=t("yok"), width=26, anchor="w")
+            aktif.pack(side=tk.LEFT)
+            bar = ttk.Progressbar(satir, mode="determinate", maximum=100, style=bar_stil)
+            bar.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(6, 6))
+            yuzde = ttk.Label(satir, text="%0", width=12)
+            yuzde.pack(side=tk.LEFT)
+            self._platform_durum[platform] = durum
+            self._platform_kanal[platform] = kanal
+            self._platform_aktif[platform] = aktif
+            self._platform_bar[platform] = bar
+            self._platform_yuzde[platform] = yuzde
 
-        self.ilerleme_etiketi = ttk.Label(alt_satir, text="0%", width=15)
-        self.ilerleme_etiketi.pack(side=tk.LEFT)
+        # Eski kodla uyumluluk için Twitch bileşenleri
+        self.aktif_platform_etiketi = self._platform_durum["twitch"]
+        self.kanal_etiketi = self._platform_kanal["twitch"]
+        self.aktif_drop_etiketi = self._platform_aktif["twitch"]
+        self.ilerleme_cubugu = self._platform_bar["twitch"]
+        self.ilerleme_etiketi = self._platform_yuzde["twitch"]
 
     def _kontrol_paneli_olustur(self, parent: ttk.Frame) -> None:
         """Platforma özel ve genel denetim düğmelerini tek sırada oluşturur."""
@@ -776,13 +818,13 @@ class DropMinerGUI:
         izleme.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 6))
 
         self.baslat_btn = ttk.Button(
-            izleme, text=t("twitch_baslat"),
+            izleme, text=t("twitch_baslat"), style="Twitch.TButton",
             command=lambda: self._mining_baslat("twitch"), state="disabled",
         )
         self.baslat_btn.pack(side=tk.LEFT, padx=(0, 4))
 
         self.kick_baslat_btn = ttk.Button(
-            izleme, text=t("kick_baslat"),
+            izleme, text=t("kick_baslat"), style="Kick.TButton",
             command=lambda: self._mining_baslat("kick"), state="disabled",
         )
         self.kick_baslat_btn.pack(side=tk.LEFT, padx=(0, 4))
@@ -817,7 +859,8 @@ class DropMinerGUI:
         twitch = ttk.LabelFrame(satir, text="Twitch", padding=(6, 4))
         twitch.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 6))
         self.twitch_envanter_btn = ttk.Button(
-            twitch, text=t("envanter"), command=self._twitch_envanteri_ac
+            twitch, text=t("envanter"), style="Twitch.TButton",
+            command=self._twitch_envanteri_ac
         )
         self.twitch_envanter_btn.pack(side=tk.LEFT)
 
@@ -825,11 +868,13 @@ class DropMinerGUI:
         kick = ttk.LabelFrame(satir, text="Kick", padding=(6, 4))
         kick.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 6))
         self.kick_odul_btn = ttk.Button(
-            kick, text=t("kick_sandik_oduller"), command=self._kick_odulleri_penceresi
+            kick, text=t("kick_sandik_oduller"), style="Kick.TButton",
+            command=self._kick_odulleri_penceresi
         )
         self.kick_odul_btn.pack(side=tk.LEFT, padx=(0, 4))
         self.kick_drop_btn = ttk.Button(
-            kick, text=t("kick_drop_sayfasi"), command=self._kick_drop_sayfasini_ac
+            kick, text=t("kick_drop_sayfasi"), style="Kick.TButton",
+            command=self._kick_drop_sayfasini_ac
         )
         self.kick_drop_btn.pack(side=tk.LEFT)
 
@@ -918,19 +963,71 @@ class DropMinerGUI:
         messagebox.showinfo(t("kick_token_nasil_baslik"), t("kick_token_nasil_mesaj"))
 
     def _miner_olustur(self) -> None:
-        """DropMiner'ı mevcut Twitch/Kick oturumlarıyla oluşturur."""
-        self.miner = DropMiner(
-            api=self.api,
-            istek_araligi=self.ayarlar.istek_araligi_saniye,
-            otomatik_talep=False,
-            kick_api=self.kick_api,
-            log_callback=self._log_yaz,
-            ilerleme_callback=self._ilerleme_guncelle,
-            kanal_callback=self._kanal_guncelle,
-            kampanya_callback=self._kampanyalari_guncelle,
-        )
+        """Twitch ve Kick için ayrı DropMiner oturumlarını oluşturur/günceller."""
+        aralik = self.ayarlar.istek_araligi_saniye
+        if self.miner is None:
+            self.miner = DropMiner(
+                api=self.api,
+                istek_araligi=aralik,
+                otomatik_talep=False,
+                kick_api=None,
+                log_callback=self._log_yaz,
+                ilerleme_callback=lambda y, m: self._ilerleme_guncelle(y, m, "twitch"),
+                kanal_callback=lambda m: self._kanal_guncelle(m, "twitch"),
+                kampanya_callback=self._twitch_kampanyalari_guncelle,
+            )
+        else:
+            self.miner.api = self.api
+            self.miner.istek_araligi = aralik
+        if self.kick_miner is None:
+            self.kick_miner = DropMiner(
+                api=None,
+                istek_araligi=aralik,
+                otomatik_talep=False,
+                kick_api=self.kick_api,
+                log_callback=self._log_yaz,
+                ilerleme_callback=lambda y, m: self._ilerleme_guncelle(y, m, "kick"),
+                kanal_callback=lambda m: self._kanal_guncelle(m, "kick"),
+                kampanya_callback=self._kick_kampanyalari_guncelle,
+            )
+        else:
+            self.kick_miner.kick_bagla(self.kick_api)
+            self.kick_miner.istek_araligi = aralik
+        self.miner.hedef_platform = "twitch"
+        self.kick_miner.hedef_platform = "kick"
+        for m in (self.miner, self.kick_miner):
+            m.kategoriler = set(self.ayarlar.kategoriler)
 
-        self.miner.kategoriler = set(self.ayarlar.kategoriler)
+    def _minerler(self) -> list[DropMiner]:
+        """Bağlı miner oturumlarını döndürür."""
+        return [m for m in (self.miner, self.kick_miner) if m is not None]
+
+    def _herhangi_calisiyor(self) -> bool:
+        """Twitch veya Kick oturumlarından biri çalışıyor mu?"""
+        return any(m.calisiyor for m in self._minerler())
+
+    def _miner_platform(self, platform: str) -> Optional[DropMiner]:
+        """Platforma ait miner oturumunu döndürür."""
+        return self.kick_miner if platform == "kick" else self.miner
+
+    def _twitch_kampanyalari_guncelle(self, kampanyalar: list[KampanyaOzet]) -> None:
+        """Twitch miner'ından gelen kampanyaları saklar ve birleşik listeyi çizer."""
+        self._twitch_kampanyalar = list(kampanyalar or [])
+        self._kampanyalari_birlestir()
+
+    def _kick_kampanyalari_guncelle(self, kampanyalar: list[KampanyaOzet]) -> None:
+        """Kick miner'ından gelen kampanyaları saklar ve birleşik listeyi çizer."""
+        self._kick_kampanyalar = list(kampanyalar or [])
+        self._kampanyalari_birlestir()
+
+    def _kampanyalari_birlestir(self) -> None:
+        """Twitch ve Kick kampanyalarını tek listede birleştirip tabloyu günceller."""
+        birlesik: dict[str, KampanyaOzet] = {}
+        for kamp in self._twitch_kampanyalar + self._kick_kampanyalar:
+            eski = birlesik.get(kamp.kampanya_id)
+            if eski is None or kamp.en_yuksek_ilerleme >= eski.en_yuksek_ilerleme:
+                birlesik[kamp.kampanya_id] = kamp
+        self._kampanyalari_guncelle(list(birlesik.values()))
 
     def _tabloyu_bosalt(self, mesaj: str = "") -> None:
         """Tablo, kategori/drop listeleri ve özeti temizler."""
@@ -956,30 +1053,44 @@ class DropMinerGUI:
 
     def _hesaplari_sifirla(self) -> None:
         """Token değişince eski oturumları kapatır ve listeyi temizler."""
-        if self.miner is not None:
+        for miner in self._minerler():
             try:
-                self.miner.durdur()
+                miner.durdur()
             except Exception:  # noqa: BLE001
                 pass
         self.miner = None
+        self.kick_miner = None
         self.api = None
         self.kick_api = None
         self._giris_yapildi = False
         self._hesap_nesli += 1
         self._son_kampanyalar = []
+        self._twitch_kampanyalar = []
+        self._kick_kampanyalar = []
         kalan_var = bool(token_yukle()) or bool(kick_token_yukle())
         self._tabloyu_bosalt(
             t("hesap_yeniden_baglaniyor") if kalan_var else t("token_gerekli_tablo")
         )
         twitch_var = bool(token_yukle())
+        kick_var = bool(kick_token_yukle())
         self.giris_durumu.configure(
             text=t("dogrulaniyor") if twitch_var else t("bagli_degil"),
             foreground="orange" if twitch_var else "red",
         )
         self.kick_durumu.configure(
-            text=t("dogrulaniyor") if kick_token_yukle() else t("bagli_degil"),
-            foreground="orange" if kick_token_yukle() else "red",
+            text=t("dogrulaniyor") if kick_var else t("bagli_degil"),
+            foreground="orange" if kick_var else "red",
         )
+        for platform, var in (("twitch", twitch_var), ("kick", kick_var)):
+            if platform in self._platform_durum:
+                self._platform_durum[platform].configure(
+                    text=t("dogrulaniyor") if var else t("bagli_degil"),
+                    foreground="orange" if var else "red",
+                )
+                self._platform_kanal[platform].configure(text=t("yok"))
+                self._platform_aktif[platform].configure(text=t("yok"))
+                self._platform_bar[platform]["value"] = 0
+                self._platform_yuzde[platform].configure(text="%0")
         for btn in (
             self.baslat_btn, self.kick_baslat_btn, self.durdur_btn,
             self.yenile_btn, self.aktif_btn, self.talep_btn,
@@ -1036,14 +1147,13 @@ class DropMinerGUI:
                 self._log_yaz(t("kick_giris_basarili"))
 
                 def _uygula() -> None:
-                    if self.miner is None:
-                        self._miner_olustur()
-                    else:
-                        self.miner.kick_bagla(kick)
-                    if self._async_loop is not None and self.miner is not None:
+                    self._miner_olustur()
+                    if self._async_loop is not None and self.kick_miner is not None:
                         asyncio.run_coroutine_threadsafe(
-                            self.miner.kampanyalari_yukle(sessiz=True), self._async_loop
+                            self.kick_miner.kampanyalari_yukle(sessiz=True), self._async_loop
                         )
+                        if self.ayarlar.otomatik_baslat:
+                            self.root.after(800, lambda: self._mining_baslat("kick"))
                 self._gui_kuyruk.put(_uygula)
             else:
                 await kick.kapat()
@@ -1070,17 +1180,26 @@ class DropMinerGUI:
 
         self._gui_kuyruk.put(_guncelle)
 
-    def _ilerleme_guncelle(self, yuzde: float, metin: str) -> None:
-        """İlerleme çubuğunu thread-safe günceller."""
+    def _ilerleme_guncelle(self, yuzde: float, metin: str, platform: str = "twitch") -> None:
+        """Platform ilerleme çubuğunu thread-safe günceller."""
         def _guncelle() -> None:
-            self.ilerleme_cubugu["value"] = yuzde
-            self.ilerleme_etiketi.configure(text=metin)
+            cubuk = self._platform_bar.get(platform)
+            etiket = self._platform_yuzde.get(platform)
+            if cubuk is not None and cubuk.winfo_exists():
+                cubuk["value"] = yuzde
+            if etiket is not None and etiket.winfo_exists():
+                etiket.configure(text=metin)
         self._gui_kuyruk.put(_guncelle)
 
-    def _kanal_guncelle(self, metin: str) -> None:
+    def _kanal_guncelle(self, metin: str, platform: str = "twitch") -> None:
         """İzlenen kanal etiketini thread-safe günceller."""
         def _guncelle() -> None:
-            self.kanal_etiketi.configure(text=metin)
+            etiket = self._platform_kanal.get(platform)
+            if etiket is not None and etiket.winfo_exists():
+                etiket.configure(text=metin)
+            durum = self._platform_durum.get(platform)
+            if durum is not None and durum.winfo_exists() and metin not in ("", t("yok")):
+                durum.configure(text=t("izleme_aktif"), foreground="#2ecc71")
         self._gui_kuyruk.put(_guncelle)
 
     def _filtre_degisti(self) -> None:
@@ -1162,8 +1281,13 @@ class DropMinerGUI:
                     values=("", "", t("filtre_bos"), "", "", ""),
                     tags=("bolum",),
                 )
-            aktif_drop_id = self.miner.aktif_drop.drop_id if (self.miner and self.miner.aktif_drop) else None
-            aktif_kamp_id = self.miner.aktif_kampanya_id if self.miner else None
+            aktif_drop_idleri: set[str] = set()
+            aktif_kamp_idleri: set[str] = set()
+            for m in self._minerler():
+                if m.aktif_drop:
+                    aktif_drop_idleri.add(m.aktif_drop.drop_id)
+                if m.aktif_kampanya_id:
+                    aktif_kamp_idleri.add(m.aktif_kampanya_id)
 
             for kamp in sirali_kampanyalar:
                 platform_adi = "Kick" if kamp.platform == "kick" else "Twitch"
@@ -1203,7 +1327,8 @@ class DropMinerGUI:
                             continue
                         ilerleme_str = drop.ilerleme_metni
 
-                        canli = self.miner.canli_mi(kamp.kampanya_id) if self.miner else None
+                        hedef_miner = self._miner_platform(kamp.platform)
+                        canli = hedef_miner.canli_mi(kamp.kampanya_id) if hedef_miner else None
                         if kamp.streamer_drop:
                             canli_ek = t("yayinda") if canli is True else t("offline")
                         else:
@@ -1211,11 +1336,11 @@ class DropMinerGUI:
 
                         if drop.talep_edilebilir:
                             durum = t("simdi_al")
-                        elif aktif_drop_id and drop.drop_id == aktif_drop_id:
+                        elif drop.drop_id in aktif_drop_idleri:
                             durum = t("izleniyor", yuzde=drop.resmi_yuzde)
                         elif drop.tamamlandi:
                             durum = t("tamamlandi")
-                        elif aktif_kamp_id and kamp.kampanya_id == aktif_kamp_id:
+                        elif kamp.kampanya_id in aktif_kamp_idleri:
                             durum = t("sirada")
                         elif kamp.streamer_drop and canli is not True:
                             # Streamer offline olduğunda açıkça göster
@@ -1230,7 +1355,7 @@ class DropMinerGUI:
                         # Satır rengi: tamamlanan yeşil, izlenen açık yeşil, offline gri
                         if drop.talep_edilebilir or drop.tamamlandi:
                             etiketler = ("tamam",)
-                        elif aktif_drop_id and drop.drop_id == aktif_drop_id:
+                        elif drop.drop_id in aktif_drop_idleri:
                             etiketler = ("izleniyor",)
                         elif kamp.streamer_drop and canli is not True:
                             etiketler = ("offline",)
@@ -1245,21 +1370,22 @@ class DropMinerGUI:
                             ilerleme_str,
                             durum,
                         ), tags=etiketler)
-                        self._satir_drop[iid] = (kamp.kampanya_adi, kamp.kaynak_kanal_login, drop.drop_adi)
+                        self._satir_drop[iid] = (
+                            kamp.platform, kamp.kampanya_adi,
+                            kamp.kaynak_kanal_login, drop.drop_adi,
+                        )
 
             try:
                 self.tablo.yview_moveto(y_pos)
             except Exception:
                 pass
 
-            if self.miner and self.miner.aktif_drop:
-                drop = self.miner.aktif_drop
-                self.aktif_platform_etiketi.configure(
-                    text="Kick" if drop.platform == "kick" else "Twitch"
-                )
-                self.aktif_drop_etiketi.configure(
-                    text=f"{drop.drop_adi} ({drop.oyun_adi})"
-                )
+            for platform, miner in (("twitch", self.miner), ("kick", self.kick_miner)):
+                if miner and miner.aktif_drop:
+                    drop = miner.aktif_drop
+                    self._platform_aktif[platform].configure(
+                        text=f"{drop.drop_adi} ({drop.oyun_adi})"
+                    )
 
             self._kategori_listesini_guncelle()
             self._drop_listesini_guncelle()
@@ -1276,61 +1402,61 @@ class DropMinerGUI:
                 self._tablo_menu.grab_release()
 
     def _secili_alindi_isaretle(self) -> None:
-        if not self.miner:
-            return
         for iid in self.tablo.selection():
             bilgi = self._satir_drop.get(iid)
             if bilgi:
-                self.miner.alindi_isaretle(*bilgi)
+                miner = self._miner_platform(bilgi[0])
+                if miner:
+                    miner.alindi_isaretle(*bilgi[1:])
 
     def _secili_tur_isaretle(self, tur: str) -> None:
-        if not self.miner:
-            return
         for iid in self.tablo.selection():
             bilgi = self._satir_drop.get(iid)
             if bilgi:
-                self.miner.tur_isaretle(bilgi[0], tur)
+                miner = self._miner_platform(bilgi[0])
+                if miner:
+                    miner.tur_isaretle(bilgi[1], tur)
 
     def _isaretleri_sifirla(self) -> None:
-        if self.miner:
-            self.miner.isaretleri_sifirla()
+        for miner in self._minerler():
+            miner.isaretleri_sifirla()
 
     def _anlik_senkronizasyon_dongusu(self) -> None:
-        """Her 1 saniyede bir GUI tablosunu ve ilerleme çubuğunu canlı ve gecikmesiz günceller."""
-        if self.miner and self.miner.aktif_drop and not self.miner.aktif_drop.tamamlandi:
-            drop = self.miner.aktif_drop
-            self.ilerleme_cubugu["value"] = drop.ilerleme_yuzdesi
-            self.ilerleme_etiketi.configure(text=drop.ilerleme_metni)
-        if self.miner and self.miner.kampanyalar:
+        """Her 1 saniyede bir GUI tablosunu ve ilerleme çubuklarını canlı günceller."""
+        for platform, miner in (("twitch", self.miner), ("kick", self.kick_miner)):
+            if miner and miner.aktif_drop and not miner.aktif_drop.tamamlandi:
+                drop = miner.aktif_drop
+                self._platform_bar[platform]["value"] = drop.ilerleme_yuzdesi
+                self._platform_yuzde[platform].configure(text=drop.ilerleme_metni)
+        if self._twitch_kampanyalar or self._kick_kampanyalar:
             self._tamamlananlari_bildir()
-            self._kampanyalari_guncelle(self.miner.kampanyalar)
+            self._kampanyalari_birlestir()
         self.root.after(1000, self._anlik_senkronizasyon_dongusu)
 
     def _tamamlananlari_bildir(self) -> None:
         """Yeni tamamlanan droplar için bir kez sesli/log bildirimi gösterir."""
-        if not self.miner:
-            return
-        for kamp in self.miner.kampanyalar:
-            for drop in kamp.droplar:
-                if not (drop.talep_edilebilir or drop.tamamlandi) or not drop.drop_id:
-                    continue
-                if drop.drop_id in self._bildirilen_drops:
-                    continue
-                self._bildirilen_drops.add(drop.drop_id)
-                self._log_yaz(t("bildirim_drop_tamam", drop=drop.drop_adi))
-                try:
-                    self.root.bell()
-                except tk.TclError:
-                    pass
-                # Pencere tepsideyken Windows bildirimi de göster
-                try:
-                    if self._tepsi is not None and not self.root.winfo_viewable():
-                        self._tepsi.bildir(
-                            t("bildirim_drop_tamam", drop=drop.drop_adi),
-                            t("uygulama_baslik"),
-                        )
-                except tk.TclError:
-                    pass
+        for miner in self._minerler():
+            for kamp in miner.kampanyalar:
+                for drop in kamp.droplar:
+                    if not (drop.talep_edilebilir or drop.tamamlandi) or not drop.drop_id:
+                        continue
+                    if drop.drop_id in self._bildirilen_drops:
+                        continue
+                    self._bildirilen_drops.add(drop.drop_id)
+                    self._log_yaz(t("bildirim_drop_tamam", drop=drop.drop_adi))
+                    try:
+                        self.root.bell()
+                    except tk.TclError:
+                        pass
+                    # Pencere tepsideyken Windows bildirimi de göster
+                    try:
+                        if self._tepsi is not None and not self.root.winfo_viewable():
+                            self._tepsi.bildir(
+                                t("bildirim_drop_tamam", drop=drop.drop_adi),
+                                t("uygulama_baslik"),
+                            )
+                    except tk.TclError:
+                        pass
 
     def _async_dongu_baslat(self) -> None:
         """Asyncio döngüsünü ayrı bir thread'de başlatır."""
@@ -1400,10 +1526,7 @@ class DropMinerGUI:
                     self._gui_kuyruk.put(_basari)
                     self._log_yaz(t("giris_basarili_log", id=api.kullanici_id))
 
-                    if self.miner is None:
-                        self._miner_olustur()
-                    else:
-                        self.miner.api = api
+                    self._miner_olustur()
 
                     try:
                         await self.miner.kampanyalari_yukle()
@@ -1412,7 +1535,7 @@ class DropMinerGUI:
 
                     if self.ayarlar.otomatik_baslat and self._async_loop:
                         def _oto_baslat() -> None:
-                            self._mining_baslat()
+                            self._mining_baslat("twitch")
                         self._gui_kuyruk.put(_oto_baslat)
                     else:
                         self._log_yaz(t("baslat_ipucu"))
@@ -1435,7 +1558,8 @@ class DropMinerGUI:
 
     def _aktif_droplari_bul(self) -> None:
         """Canlı kanalları ve seçili kategorileri tarayarak aktif dropları bulur."""
-        if self.miner is None or self._async_loop is None:
+        minerler = self._minerler()
+        if not minerler or self._async_loop is None:
             messagebox.showwarning(t("uyari"), t("token_gerekli"))
             self._ayarlar_penceresi()
             return
@@ -1443,16 +1567,19 @@ class DropMinerGUI:
 
         async def _tara() -> None:
             try:
-                await self.miner.kampanyalari_yukle(sessiz=False)
+                await asyncio.gather(
+                    *(m.kampanyalari_yukle(sessiz=False) for m in minerler)
+                )
+                tum = [k for m in minerler for k in m.kampanyalar]
                 uygun = [
-                    k for k in self.miner.kampanyalar
+                    k for k in tum
                     if (self._platform_filtre == "hepsi" or k.platform == self._platform_filtre)
                     and self._kategori_uygun_gui(k)
                 ]
                 if not uygun:
                     self._log_yaz(t("drop_bulunamadi"))
                 if self.kick_api is not None:
-                    kick_toplam = sum(1 for k in self.miner.kampanyalar if k.platform == "kick")
+                    kick_toplam = sum(1 for k in tum if k.platform == "kick")
                     kick_uygun = sum(1 for k in uygun if k.platform == "kick")
                     self._log_yaz(t("kick_tarama_ozeti", toplam=kick_toplam, uygun=kick_uygun))
             except Exception as e:
@@ -1767,7 +1894,8 @@ class DropMinerGUI:
 
     def _kampanyalari_yenile(self) -> None:
         """Kampanya listesini yeniden yükler."""
-        if self.miner is None or self._async_loop is None:
+        minerler = self._minerler()
+        if not minerler or self._async_loop is None:
             messagebox.showwarning(t("uyari"), t("token_gerekli"))
             self._ayarlar_penceresi()
             return
@@ -1775,11 +1903,14 @@ class DropMinerGUI:
 
         async def _yenile() -> None:
             try:
-                await self.miner.kampanyalari_yukle(sessiz=False)
+                await asyncio.gather(
+                    *(m.kampanyalari_yukle(sessiz=False) for m in minerler)
+                )
                 if self.kick_api is not None:
-                    kick_toplam = sum(1 for k in self.miner.kampanyalar if k.platform == "kick")
+                    tum = [k for m in minerler for k in m.kampanyalar]
+                    kick_toplam = sum(1 for k in tum if k.platform == "kick")
                     kick_uygun = sum(
-                        1 for k in self.miner.kampanyalar
+                        1 for k in tum
                         if k.platform == "kick" and self._kategori_uygun_gui(k)
                     )
                     self._log_yaz(t("kick_tarama_ozeti", toplam=kick_toplam, uygun=kick_uygun))
@@ -1790,20 +1921,23 @@ class DropMinerGUI:
 
     def _droplari_talep_et(self) -> None:
         """Hazır olan tüm dropları manuel olarak talep eder ve Twitch envanter sayfasını açar."""
-        if self.miner is None or self._async_loop is None:
+        minerler = self._minerler()
+        if not minerler or self._async_loop is None:
             messagebox.showwarning(t("uyari"), t("token_gerekli"))
             self._ayarlar_penceresi()
             return
         if self.api is not None:
             webbrowser.open("https://www.twitch.tv/drops/inventory")
             self._log_yaz(t("envanter_acildi"))
-        else:
+        if self.kick_api is not None:
             self._log_yaz(t("kick_talep_baslatildi"))
 
         async def _talep() -> None:
             try:
-                await self.miner.tum_droplari_talep_et(zorla_log=True)
-                await self.miner.kampanyalari_yukle(sessiz=True)
+                for miner in minerler:
+                    await miner.tum_droplari_talep_et(zorla_log=True)
+                for miner in minerler:
+                    await miner.kampanyalari_yukle(sessiz=True)
             except Exception as e:
                 self._log_yaz(t("drop_talep_hatasi", hata=e))
 
@@ -1823,17 +1957,23 @@ class DropMinerGUI:
             )
 
     def _baslat_dugmeleri_guncelle(self) -> None:
-        """Twitch/Kick başlat düğmelerini bağlı hesaplara göre etkinleştirir."""
-        if self.miner is not None and self.miner.calisiyor:
-            self.baslat_btn.configure(state="disabled")
-            self.kick_baslat_btn.configure(state="disabled")
-            return
-        self.baslat_btn.configure(state="normal" if self.api else "disabled")
-        self.kick_baslat_btn.configure(state="normal" if self.kick_api else "disabled")
+        """Twitch/Kick başlat düğmelerini bağlı hesaplara ve çalışma durumuna göre ayarlar."""
+        twitch_calisiyor = bool(self.miner and self.miner.calisiyor)
+        kick_calisiyor = bool(self.kick_miner and self.kick_miner.calisiyor)
+        self.baslat_btn.configure(
+            state="disabled" if twitch_calisiyor else ("normal" if self.api else "disabled")
+        )
+        self.kick_baslat_btn.configure(
+            state="disabled" if kick_calisiyor else ("normal" if self.kick_api else "disabled")
+        )
+        self.durdur_btn.configure(
+            state="normal" if (twitch_calisiyor or kick_calisiyor) else "disabled"
+        )
 
-    def _mining_baslat(self, platform: str = "hepsi") -> None:
-        """Mining'i belirtilen platform için başlatır (twitch/kick/hepsi)."""
-        if self.miner is None or self._async_loop is None:
+    def _mining_baslat(self, platform: str = "twitch") -> None:
+        """Belirtilen platformun mining oturumunu başlatır; diğeri çalışmaya devam eder."""
+        miner = self._miner_platform(platform)
+        if miner is None or self._async_loop is None:
             self._log_yaz(t("once_giris"))
             messagebox.showwarning(t("uyari"), t("token_gerekli"))
             self._ayarlar_penceresi()
@@ -1846,40 +1986,45 @@ class DropMinerGUI:
             messagebox.showwarning(t("uyari"), t("kick_token_gerekli"))
             self.kick_token_girdi.focus_set()
             return
-        if platform in ("twitch", "kick"):
-            uygun_kategori = [
-                k for k in self.miner.kampanyalar
-                if k.platform == platform and self.miner.kategori_uygun(k)
-            ]
-            if not uygun_kategori:
-                anahtar = "kick_kategori_ipucu" if platform == "kick" else "twitch_kategori_ipucu"
-                self._log_yaz(t(anahtar))
-        if self.miner.calisiyor:
+        uygun_kategori = [k for k in miner.kampanyalar if miner.kategori_uygun(k)]
+        if not uygun_kategori:
+            anahtar = "kick_kategori_ipucu" if platform == "kick" else "twitch_kategori_ipucu"
+            self._log_yaz(t(anahtar))
+        if miner.calisiyor:
             self._log_yaz(t("zaten_calisiyor"))
             return
 
         try:
             aralik = int(self.aralik_var.get())
-            self.miner.istek_araligi = max(1, min(120, aralik))
+            miner.istek_araligi = max(1, min(120, aralik))
         except ValueError:
             pass
 
-        self.miner.hedef_platform = platform
-        self.miner.baslat(self._async_loop)
-        self._log_yaz(t("izleme_basladi", platform=t("filtre_hepsi") if platform == "hepsi" else platform.upper()))
+        miner.hedef_platform = platform
+        miner.baslat(self._async_loop)
+        self._log_yaz(t("izleme_basladi", platform=platform.upper()))
         self._baslat_dugmeleri_guncelle()
-        self.durdur_btn.configure(state="normal")
         self._calisma_durumu_goster(True)
 
     def _mining_durdur(self) -> None:
-        """Mining'i durdurur."""
-        if self.miner is None:
-            return
-        self.miner.durdur()
+        """Tüm mining oturumlarını durdurur."""
+        for miner in self._minerler():
+            if miner.calisiyor:
+                miner.durdur()
+        for platform, oturum in (("twitch", self.api), ("kick", self.kick_api)):
+            self._platform_kanal[platform].configure(text=t("yok"))
+            self._platform_aktif[platform].configure(text=t("yok"))
+            self._platform_bar[platform]["value"] = 0
+            self._platform_yuzde[platform].configure(text="%0")
+            if oturum is not None:
+                self._platform_durum[platform].configure(
+                    text=t("durum_durduruldu"), foreground="#e67e22"
+                )
+            else:
+                self._platform_durum[platform].configure(
+                    text=t("bagli_degil"), foreground="red"
+                )
         self._baslat_dugmeleri_guncelle()
-        self.durdur_btn.configure(state="disabled")
-        self.aktif_drop_etiketi.configure(text=t("yok"))
-        self.aktif_platform_etiketi.configure(text=t("yok"))
         self._calisma_durumu_goster(False)
 
     def _aralik_degisti(self) -> None:
@@ -1889,8 +2034,8 @@ class DropMinerGUI:
             deger = max(1, min(120, deger))
             self.ayarlar.istek_araligi_saniye = deger
             self.ayarlar.kaydet()
-            if self.miner:
-                self.miner.istek_araligi = deger
+            for miner in self._minerler():
+                miner.istek_araligi = deger
         except ValueError:
             pass
 
@@ -2041,7 +2186,7 @@ class DropMinerGUI:
         else:
             self._kategori_listesini_guncelle()
             self._drop_listesini_guncelle()
-        self._calisma_durumu_goster(bool(self.miner and self.miner.calisiyor))
+        self._calisma_durumu_goster(self._herhangi_calisiyor())
         self._tepsi_metinleri_guncelle()
         self._log_yaz(t("dil_degisti", dil=DILLER[self.ayarlar.dil]))
 
@@ -2070,8 +2215,9 @@ class DropMinerGUI:
             self._tepsi.durdur()
             self._tepsi = None
 
-        if self.miner and self.miner.calisiyor:
-            self.miner.durdur()
+        for miner in self._minerler():
+            if miner.calisiyor:
+                miner.durdur()
 
         if self.api and self._async_loop:
             future = asyncio.run_coroutine_threadsafe(self.api.kapat(), self._async_loop)

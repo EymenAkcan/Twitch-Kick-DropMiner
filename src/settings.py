@@ -16,7 +16,7 @@ VARSAYILAN_AYARLAR: dict[str, Any] = {
     "otomatik_baslat": True,
     "otomatik_talep": False,
     "tema": "karanlik",          # karanlik | acik | sistem
-    "dil": "tr",                 # tr | en
+    "dil": "en",                 # tr | en
     "kapatinca_arka_planda": True,
     "pencere_boyut": "1480x780",
     "pencere_tam_ekran": True,
