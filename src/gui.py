@@ -1086,13 +1086,43 @@ class DropMinerGUI:
         self._kick_kampanyalar = list(kampanyalar or [])
         self._kampanyalari_birlestir()
 
+    @staticmethod
+    def _kampanya_skoru(kamp: KampanyaOzet) -> float:
+        """Kampanyanın en yüksek drop ilerlemesi (tamamlanmış droplar dahil).
+
+        ``en_yuksek_ilerleme`` tamamlanmış dropları 0 saydığı için %100'e ulaşan
+        canlı kopya, önbellekteki bayat kopyaya yenik düşebiliyordu.
+        """
+        return max(
+            (d.ilerleme_yuzdesi for d in kamp.droplar if d.gereken_dakika > 0),
+            default=0.0,
+        )
+
     def _kampanyalari_birlestir(self) -> None:
         """Twitch ve Kick kampanyalarını tek listede birleştirip tabloyu günceller."""
         birlesik: dict[str, KampanyaOzet] = {}
-        for kamp in self._twitch_kampanyalar + self._kick_kampanyalar:
-            eski = birlesik.get(kamp.kampanya_id)
-            if eski is None or kamp.en_yuksek_ilerleme >= eski.en_yuksek_ilerleme:
-                birlesik[kamp.kampanya_id] = kamp
+        kaynak: dict[str, str] = {}
+        for sahip, kampanyalar in (
+            ("twitch", self._twitch_kampanyalar),
+            ("kick", self._kick_kampanyalar),
+        ):
+            for kamp in kampanyalar:
+                eski = birlesik.get(kamp.kampanya_id)
+                if eski is None:
+                    birlesik[kamp.kampanya_id] = kamp
+                    kaynak[kamp.kampanya_id] = sahip
+                    continue
+                yeni_skor = self._kampanya_skoru(kamp)
+                eski_skor = self._kampanya_skoru(eski)
+                # Daha ilerlemiş kopya kazanır; eşitlikte kendi platformunun
+                # miner'ından gelen kopya tercih edilir.
+                if yeni_skor > eski_skor or (
+                    yeni_skor == eski_skor
+                    and kamp.platform == sahip
+                    and kaynak.get(kamp.kampanya_id) != sahip
+                ):
+                    birlesik[kamp.kampanya_id] = kamp
+                    kaynak[kamp.kampanya_id] = sahip
         self._kampanyalari_guncelle(list(birlesik.values()))
 
     def _tabloyu_bosalt(self, mesaj: str = "") -> None:

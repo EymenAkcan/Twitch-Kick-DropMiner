@@ -1251,9 +1251,9 @@ class DropMiner:
                 if not talep_id and eski.talep_id:
                     talep_id = eski.talep_id
 
+        # Hafızadaki en yüksek dakika asla silinmez: talep bayrağı yanlışlıkla
+        # işaretlense bile ilerleme bir sonraki yenilemede geri düşmez.
         mevcut = self._en_yuksek_kaydet(drop_id, mevcut)
-        if talep_edildi and drop_id:
-            self._en_yuksek_ilerleme.pop(drop_id, None)
 
         if not talep_edildi and mevcut >= gereken and gereken > 0:
             talep_edilebilir = True
