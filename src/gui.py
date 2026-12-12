@@ -85,6 +85,8 @@ class DropMinerGUI:
         self._gui_kuyruk: queue.Queue[Callable[[], None]] = queue.Queue()
         self._giris_yapildi = False
         self._hesap_nesli = 0
+        self._kuyruk_after: Optional[str] = None
+        self._senkron_after: Optional[str] = None
         self._bildirilen_drops: set[str] = set()
         self._ayar_penceresi: Optional[tk.Toplevel] = None
         self._kick_odul_penceresi: Optional[tk.Toplevel] = None
@@ -1023,39 +1025,43 @@ class DropMinerGUI:
         messagebox.showinfo(t("kick_token_nasil_baslik"), t("kick_token_nasil_mesaj"))
 
     def _miner_olustur(self) -> None:
-        """Twitch ve Kick için ayrı DropMiner oturumlarını oluşturur/günceller."""
+        """Bağlı platformlar için DropMiner oturumlarını oluşturur/günceller."""
         aralik = self.ayarlar.istek_araligi_saniye
-        if self.miner is None:
-            self.miner = DropMiner(
-                api=self.api,
-                istek_araligi=aralik,
-                otomatik_talep=False,
-                kick_api=None,
-                log_callback=self._log_yaz,
-                ilerleme_callback=lambda y, m: self._ilerleme_guncelle(y, m, "twitch"),
-                kanal_callback=lambda m: self._kanal_guncelle(m, "twitch"),
-                kampanya_callback=self._twitch_kampanyalari_guncelle,
-            )
-        else:
-            self.miner.api = self.api
-            self.miner.istek_araligi = aralik
-        if self.kick_miner is None:
-            self.kick_miner = DropMiner(
-                api=None,
-                istek_araligi=aralik,
-                otomatik_talep=False,
-                kick_api=self.kick_api,
-                log_callback=self._log_yaz,
-                ilerleme_callback=lambda y, m: self._ilerleme_guncelle(y, m, "kick"),
-                kanal_callback=lambda m: self._kanal_guncelle(m, "kick"),
-                kampanya_callback=self._kick_kampanyalari_guncelle,
-            )
-        else:
-            self.kick_miner.kick_bagla(self.kick_api)
-            self.kick_miner.istek_araligi = aralik
-        self.miner.hedef_platform = "twitch"
-        self.kick_miner.hedef_platform = "kick"
-        for m in (self.miner, self.kick_miner):
+        if self.api is not None:
+            if self.miner is None:
+                self.miner = DropMiner(
+                    api=self.api,
+                    istek_araligi=aralik,
+                    otomatik_talep=False,
+                    kick_api=None,
+                    log_callback=self._log_yaz,
+                    ilerleme_callback=lambda y, m: self._ilerleme_guncelle(y, m, "twitch"),
+                    kanal_callback=lambda m: self._kanal_guncelle(m, "twitch"),
+                    kampanya_callback=self._twitch_kampanyalari_guncelle,
+                )
+            else:
+                self.miner.api = self.api
+                self.miner.istek_araligi = aralik
+        if self.kick_api is not None:
+            if self.kick_miner is None:
+                self.kick_miner = DropMiner(
+                    api=None,
+                    istek_araligi=aralik,
+                    otomatik_talep=False,
+                    kick_api=self.kick_api,
+                    log_callback=self._log_yaz,
+                    ilerleme_callback=lambda y, m: self._ilerleme_guncelle(y, m, "kick"),
+                    kanal_callback=lambda m: self._kanal_guncelle(m, "kick"),
+                    kampanya_callback=self._kick_kampanyalari_guncelle,
+                )
+            else:
+                self.kick_miner.kick_bagla(self.kick_api)
+                self.kick_miner.istek_araligi = aralik
+        if self.miner is not None:
+            self.miner.hedef_platform = "twitch"
+        if self.kick_miner is not None:
+            self.kick_miner.hedef_platform = "kick"
+        for m in self._minerler():
             m.kategoriler = set(self.ayarlar.kategoriler)
 
     def _minerler(self) -> list[DropMiner]:
@@ -1113,6 +1119,7 @@ class DropMinerGUI:
 
     def _hesaplari_sifirla(self) -> None:
         """Token değişince eski oturumları kapatır ve listeyi temizler."""
+        eski_api, eski_kick = self.api, self.kick_api
         for miner in self._minerler():
             try:
                 miner.durdur()
@@ -1122,6 +1129,12 @@ class DropMinerGUI:
         self.kick_miner = None
         self.api = None
         self.kick_api = None
+        # Eski HTTP oturumlarını sızdırmadan kapat.
+        if self._async_loop is not None:
+            if eski_api is not None:
+                asyncio.run_coroutine_threadsafe(eski_api.kapat(), self._async_loop)
+            if eski_kick is not None:
+                asyncio.run_coroutine_threadsafe(eski_kick.kapat(), self._async_loop)
         self._giris_yapildi = False
         self._hesap_nesli += 1
         self._son_kampanyalar = []
@@ -1468,6 +1481,8 @@ class DropMinerGUI:
 
     def _anlik_senkronizasyon_dongusu(self) -> None:
         """Her 1 saniyede bir GUI tablosunu ve ilerleme çubuklarını canlı günceller."""
+        if self._kapaniyor:
+            return
         for platform, miner in (("twitch", self.miner), ("kick", self.kick_miner)):
             if miner and miner.aktif_drop and not miner.aktif_drop.tamamlandi:
                 drop = miner.aktif_drop
@@ -1476,7 +1491,7 @@ class DropMinerGUI:
         if self._twitch_kampanyalar or self._kick_kampanyalar:
             self._tamamlananlari_bildir()
             self._kampanyalari_birlestir()
-        self.root.after(1000, self._anlik_senkronizasyon_dongusu)
+        self._senkron_after = self.root.after(1000, self._anlik_senkronizasyon_dongusu)
 
     def _tamamlananlari_bildir(self) -> None:
         """Yeni tamamlanan droplar için bir kez sesli/log bildirimi gösterir."""
@@ -1516,13 +1531,15 @@ class DropMinerGUI:
 
     def _gui_kuyruk_isle(self) -> None:
         """GUI thread'inde kuyruktaki güncellemeleri işler."""
+        if self._kapaniyor:
+            return
         try:
             while True:
                 gorev = self._gui_kuyruk.get_nowait()
                 gorev()
         except queue.Empty:
             pass
-        self.root.after(50, self._gui_kuyruk_isle)
+        self._kuyruk_after = self.root.after(50, self._gui_kuyruk_isle)
 
     def _token_dogrula(self) -> None:
         """Ana ekrandaki Twitch token'ını doğrular; alan boşsa kayıtlı token'ı siler."""
@@ -2261,6 +2278,14 @@ class DropMinerGUI:
         if self._kapaniyor:
             return
         self._kapaniyor = True
+        for kimlik in (self._kuyruk_after, self._senkron_after):
+            if kimlik:
+                try:
+                    self.root.after_cancel(kimlik)
+                except tk.TclError:
+                    pass
+        self._kuyruk_after = None
+        self._senkron_after = None
 
         if self._tepsi is not None:
             self._tepsi.durdur()
