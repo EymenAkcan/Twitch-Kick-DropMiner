@@ -58,7 +58,7 @@ class DropMinerGUI:
         self.root = tk.Tk()
         self.root.title(t("uygulama_baslik"))
         self.root.geometry(self.ayarlar.pencere_boyut)
-        self.root.minsize(750, 500)
+        self.root.minsize(1250, 560)
 
         self.api: Optional[TwitchAPI] = None
         self.kick_api: Optional[KickAPI] = None
@@ -757,17 +757,15 @@ class DropMinerGUI:
         self.ilerleme_etiketi.pack(side=tk.LEFT)
 
     def _kontrol_paneli_olustur(self, parent: ttk.Frame) -> None:
-        """Platforma özel ve genel denetim düğmelerini oluşturur."""
+        """Platforma özel ve genel denetim düğmelerini tek sırada oluşturur."""
         cerceve = ttk.Frame(parent)
         cerceve.pack(fill=tk.X, pady=(0, 5))
 
-        ust_satir = ttk.Frame(cerceve)
-        ust_satir.pack(fill=tk.X)
-        alt_satir = ttk.Frame(cerceve)
-        alt_satir.pack(fill=tk.X, pady=(4, 0))
+        satir = ttk.Frame(cerceve)
+        satir.pack(fill=tk.X)
 
         # --- İzleme: platform başına ayrı başlat ---
-        izleme = ttk.LabelFrame(ust_satir, text=t("ayarlar_izleme"), padding=(6, 4))
+        izleme = ttk.LabelFrame(satir, text=t("ayarlar_izleme"), padding=(6, 4))
         izleme.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 6))
 
         self.baslat_btn = ttk.Button(
@@ -788,8 +786,8 @@ class DropMinerGUI:
         self.durdur_btn.pack(side=tk.LEFT)
 
         # --- Genel: tüm platformlar ---
-        genel = ttk.LabelFrame(ust_satir, text=t("ayarlar_genel"), padding=(6, 4))
-        genel.pack(side=tk.LEFT, fill=tk.Y)
+        genel = ttk.LabelFrame(satir, text=t("ayarlar_genel"), padding=(6, 4))
+        genel.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 6))
 
         self.yenile_btn = ttk.Button(
             genel, text=t("kampanyalari_yenile"), command=self._kampanyalari_yenile,
@@ -809,7 +807,7 @@ class DropMinerGUI:
         self.talep_btn.pack(side=tk.LEFT)
 
         # --- Twitch işlemleri ---
-        twitch = ttk.LabelFrame(alt_satir, text="Twitch", padding=(6, 4))
+        twitch = ttk.LabelFrame(satir, text="Twitch", padding=(6, 4))
         twitch.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 6))
         self.twitch_envanter_btn = ttk.Button(
             twitch, text=t("envanter"), command=self._twitch_envanteri_ac
@@ -817,7 +815,7 @@ class DropMinerGUI:
         self.twitch_envanter_btn.pack(side=tk.LEFT)
 
         # --- Kick işlemleri ---
-        kick = ttk.LabelFrame(alt_satir, text="Kick", padding=(6, 4))
+        kick = ttk.LabelFrame(satir, text="Kick", padding=(6, 4))
         kick.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 6))
         self.kick_odul_btn = ttk.Button(
             kick, text=t("kick_sandik_oduller"), command=self._kick_odulleri_penceresi
@@ -829,7 +827,7 @@ class DropMinerGUI:
         self.kick_drop_btn.pack(side=tk.LEFT)
 
         # --- İstek aralığı / otomatik başlat ---
-        ayar = ttk.LabelFrame(alt_satir, text=t("ayarlar"), padding=(6, 4))
+        ayar = ttk.LabelFrame(satir, text=t("ayarlar"), padding=(6, 4))
         ayar.pack(side=tk.LEFT, fill=tk.Y)
         ttk.Label(ayar, text=t("istek_araligi")).pack(side=tk.LEFT, padx=(0, 5))
         self.aralik_var = tk.StringVar(value=str(self.ayarlar.istek_araligi_saniye))
@@ -1475,6 +1473,9 @@ class DropMinerGUI:
     def _kick_odulleri_penceresi(self) -> None:
         """Kick görev/sandık ve kazanılmış ödülleri gösteren pencereyi açar."""
         if self.kick_api is None:
+            if kick_token_yukle():
+                self._log_yaz(t("kick_bekleniyor"))
+                return
             messagebox.showwarning(t("uyari"), t("kick_token_gerekli"))
             self.kick_token_girdi.focus_set()
             return
@@ -1504,6 +1505,8 @@ class DropMinerGUI:
         ttk.Label(
             icerik, text=t("kick_odul_aciklama"), wraplength=780,
         ).pack(anchor="w", pady=(0, 6))
+        durum_etiketi = ttk.Label(icerik, text="", foreground="#e67e22")
+        durum_etiketi.pack(anchor="w", pady=(0, 4))
 
         # --- Görevler / günlük sandık ---
         gorev_cerceve = ttk.LabelFrame(icerik, text=t("kick_gorevler"), padding=6)
@@ -1520,9 +1523,11 @@ class DropMinerGUI:
             gorev_agaci.heading(kolon, text=t(anahtar))
             gorev_agaci.column(kolon, width=genislik, anchor="w")
         gorev_agaci.pack(fill=tk.X)
-        ttk.Button(
-            gorev_cerceve, text=t("kick_gorev_talep"), command=lambda: _gorev_talep()
-        ).pack(anchor="w", pady=(4, 0))
+        gorev_talep_btn = ttk.Button(
+            gorev_cerceve, text=t("kick_gorev_talep"), command=lambda: _gorev_talep(),
+            state="disabled",
+        )
+        gorev_talep_btn.pack(anchor="w", pady=(4, 0))
 
         # --- Açılmamış sandıklar ---
         sandik_cerceve = ttk.LabelFrame(icerik, text=t("kick_sandiklar"), padding=6)
@@ -1585,8 +1590,18 @@ class DropMinerGUI:
 
         pencere.protocol("WM_DELETE_WINDOW", _kapat)
 
+        gorev_talep_edilebilir: dict[str, bool] = {}
+
+        def _gorev_secim_guncelle(*_args: object) -> None:
+            secili = gorev_agaci.selection()
+            uygun = bool(secili and gorev_talep_edilebilir.get(secili[0]))
+            gorev_talep_btn.configure(state="normal" if uygun else "disabled")
+
+        gorev_agaci.bind("<<TreeviewSelect>>", _gorev_secim_guncelle)
+
         def _doldur_gorevler(gorevler: list[dict]) -> None:
             gorev_agaci.delete(*gorev_agaci.get_children())
+            gorev_talep_edilebilir.clear()
             for gorev in gorevler:
                 gid = str(gorev.get("id") or "")
                 if not gid:
@@ -1596,6 +1611,14 @@ class DropMinerGUI:
                 if kosul.get("type") == "watch_time_minutes":
                     ilerleme += " " + t("dakika")
                 durum = str(gorev.get("status") or "")
+                try:
+                    ilerleme_degeri = int(kosul.get("progress") or 0)
+                    esik = int(kosul.get("threshold") or 0)
+                except (TypeError, ValueError):
+                    ilerleme_degeri = esik = 0
+                gorev_talep_edilebilir[gid] = (
+                    durum != "claimed" and esik > 0 and ilerleme_degeri >= esik
+                )
                 durum = {
                     "claimed": t("kick_durum_alindi"),
                     "in_progress": t("kick_durum_devam"),
@@ -1604,6 +1627,7 @@ class DropMinerGUI:
                     "", tk.END, iid=gid,
                     values=(gorev.get("name") or "", durum, ilerleme),
                 )
+            _gorev_secim_guncelle()
 
         def _doldur_sandiklar(sandiklar: list[dict]) -> None:
             sandik_agaci.delete(*sandik_agaci.get_children())
@@ -1638,6 +1662,7 @@ class DropMinerGUI:
             kick = self.kick_api
             if kick is None or self._async_loop is None:
                 return
+            durum_etiketi.configure(text=t("kick_odul_yukleniyor"), foreground="#e67e22")
 
             async def _getir() -> None:
                 try:
@@ -1645,9 +1670,14 @@ class DropMinerGUI:
                     sandiklar = await kick.kutulu_odulleri_getir()
                     oduller = await kick.odulleri_getir()
                 except Exception as e:  # noqa: BLE001
-                    self._gui_kuyruk.put(
-                        lambda: self._log_yaz(t("kick_odul_hata", hata=e))
-                    )
+                    hata_metni = t("kick_odul_hata", hata=e)
+
+                    def _hata_goster(mesaj: str = hata_metni) -> None:
+                        self._log_yaz(mesaj)
+                        if pencere.winfo_exists():
+                            durum_etiketi.configure(text=mesaj, foreground="red")
+
+                    self._gui_kuyruk.put(_hata_goster)
                     return
 
                 def _uygula() -> None:
@@ -1656,6 +1686,13 @@ class DropMinerGUI:
                     _doldur_gorevler(gorevler)
                     _doldur_sandiklar(sandiklar)
                     _doldur_oduller(oduller)
+                    durum_etiketi.configure(
+                        text=t(
+                            "kick_odul_ozet",
+                            sandik=len(sandiklar), odul=len(oduller),
+                        ),
+                        foreground="",
+                    )
 
                 self._gui_kuyruk.put(_uygula)
 
@@ -1666,9 +1703,12 @@ class DropMinerGUI:
             kick = self.kick_api
             if not secili or kick is None:
                 return
+            challenge_id = secili[0]
+            if not gorev_talep_edilebilir.get(challenge_id):
+                self._log_yaz(t("kick_gorev_talep_yok"))
+                return
             if not messagebox.askyesno(t("uyari"), t("kick_gorev_talep_onay")):
                 return
-            challenge_id = secili[0]
 
             async def _talep() -> None:
                 basarili = await kick.challenge_talep_et(challenge_id)
