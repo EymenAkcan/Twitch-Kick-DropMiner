@@ -546,12 +546,12 @@ class DropMinerGUI:
         self.tablo.heading("ilerleme", text=t("ilerleme"))
         self.tablo.heading("durum", text=t("durum"))
 
-        self.tablo.column("platform", width=62, minwidth=55)
-        self.tablo.column("oyun", width=90, minwidth=65)
-        self.tablo.column("kampanya", width=150, minwidth=90)
-        self.tablo.column("drop", width=150, minwidth=90)
-        self.tablo.column("ilerleme", width=95, minwidth=70)
-        self.tablo.column("durum", width=122, minwidth=75)
+        self.tablo.column("platform", width=70, minwidth=60)
+        self.tablo.column("oyun", width=110, minwidth=80)
+        self.tablo.column("kampanya", width=260, minwidth=140)
+        self.tablo.column("drop", width=200, minwidth=120)
+        self.tablo.column("ilerleme", width=120, minwidth=90)
+        self.tablo.column("durum", width=170, minwidth=100)
 
         scrollbar = ttk.Scrollbar(sol, orient=tk.VERTICAL, command=self.tablo.yview)
         self.tablo.configure(yscrollcommand=scrollbar.set)

@@ -208,6 +208,8 @@ class DropMiner:
         self.kategoriler: set[str] = {"rust"}
         # Kullanicinin listeden sectigi drop id'leri (oncelikli izleme)
         self.secili_drop_idleri: list[str] = []
+        # Aynı drop için görülen en yüksek dakika; yenilemelerde geri düşmesini önler.
+        self._en_yuksek_ilerleme: dict[str, int] = {}
         self._hedef_degisti = False
         # Integrity nedeniyle talep edilemeyen droplar icin tarayici bir kez acilir
         self._talep_engel: dict[str, float] = {}
@@ -995,7 +997,9 @@ class DropMiner:
             guncel_aktif = self.drop_bul(self.aktif_drop.drop_id)
             if guncel_aktif:
                 if self.aktif_drop.mevcut_dakika > guncel_aktif.mevcut_dakika:
-                    guncel_aktif.mevcut_dakika = self.aktif_drop.mevcut_dakika
+                    guncel_aktif.mevcut_dakika = self._en_yuksek_kaydet(
+                        guncel_aktif.drop_id, self.aktif_drop.mevcut_dakika
+                    )
                     guncel_aktif.izlenen_saniye = self.aktif_drop.izlenen_saniye
                 self.aktif_drop = guncel_aktif
         if not sessiz:
@@ -1024,7 +1028,7 @@ class DropMiner:
                         dakika = oturum_bilgi.get("currentMinutesWatched", 0)
                         target_drop = self.drop_bul(d_id) if d_id else self.aktif_drop
                         if target_drop and dakika > target_drop.mevcut_dakika:
-                            target_drop.mevcut_dakika = dakika
+                            target_drop.mevcut_dakika = self._en_yuksek_kaydet(target_drop.drop_id, dakika)
                             target_drop.izlenen_saniye = 0
                             if target_drop.mevcut_dakika >= target_drop.gereken_dakika and target_drop.gereken_dakika > 0:
                                 target_drop.talep_edilebilir = not target_drop.talep_edildi
@@ -1049,7 +1053,7 @@ class DropMiner:
                                 target_drop = self.drop_bul(d_id)
                                 if target_drop:
                                     if dakika > target_drop.mevcut_dakika:
-                                        target_drop.mevcut_dakika = dakika
+                                        target_drop.mevcut_dakika = self._en_yuksek_kaydet(target_drop.drop_id, dakika)
                                         target_drop.izlenen_saniye = 0
                                     if is_claimed:
                                         target_drop.talep_edildi = True
@@ -1101,7 +1105,7 @@ class DropMiner:
                 if not target_drop:
                     continue
                 if ilerleme > target_drop.mevcut_dakika:
-                    target_drop.mevcut_dakika = ilerleme
+                    target_drop.mevcut_dakika = self._en_yuksek_kaydet(target_drop.drop_id, ilerleme)
                     target_drop.izlenen_saniye = 0
                 if reward.get("claimed"):
                     target_drop.talep_edildi = True
@@ -1193,6 +1197,14 @@ class DropMiner:
                                 setattr(drop, "_integrity_loglandi", True)
                                 self._log(f"Drop talep edilemedi (önceden alınmış veya kısıtlı): {drop.drop_adi}")
 
+    def _en_yuksek_kaydet(self, drop_id: str, dakika: int) -> int:
+        """Bir drop için görülen en yüksek dakikayı saklar ve döndürür."""
+        if not drop_id or drop_id.startswith("kick-gorev-drop-"):
+            return int(dakika or 0)
+        en_yuksek = max(self._en_yuksek_ilerleme.get(drop_id, 0), int(dakika or 0))
+        self._en_yuksek_ilerleme[drop_id] = en_yuksek
+        return en_yuksek
+
     def _drop_parse_et(
         self,
         drop_raw: dict[str, Any],
@@ -1238,6 +1250,10 @@ class DropMiner:
                     talep_edildi = True
                 if not talep_id and eski.talep_id:
                     talep_id = eski.talep_id
+
+        mevcut = self._en_yuksek_kaydet(drop_id, mevcut)
+        if talep_edildi and drop_id:
+            self._en_yuksek_ilerleme.pop(drop_id, None)
 
         if not talep_edildi and mevcut >= gereken and gereken > 0:
             talep_edilebilir = True
@@ -1914,7 +1930,10 @@ class DropMiner:
                             son_artis = time.monotonic()
                             self.aktif_drop = guncel_drop
                         else:
-                            guncel_drop.mevcut_dakika = max(guncel_drop.mevcut_dakika, self.aktif_drop.mevcut_dakika)
+                            guncel_drop.mevcut_dakika = self._en_yuksek_kaydet(
+                                guncel_drop.drop_id,
+                                max(guncel_drop.mevcut_dakika, self.aktif_drop.mevcut_dakika),
+                            )
                             self.aktif_drop = guncel_drop
 
                     self._ilerleme_guncelle(
