@@ -67,7 +67,7 @@ class DropMinerGUI:
         self.root = tk.Tk()
         self.root.title(t("uygulama_baslik"))
         self.root.geometry(self.ayarlar.pencere_boyut)
-        self.root.minsize(1380, 600)
+        self.root.minsize(1620, 600)
         if self.ayarlar.pencere_tam_ekran:
             try:
                 self.root.state("zoomed")
@@ -854,9 +854,9 @@ class DropMinerGUI:
             aktif = ttk.Label(satir, text="", width=26, anchor="w")
             aktif.pack(side=tk.LEFT)
             bar = ttk.Progressbar(
-                satir, mode="determinate", maximum=100, style=bar_stil, length=600
+                satir, mode="determinate", maximum=100, style=bar_stil, length=900
             )
-            bar.pack(side=tk.LEFT, padx=(14, 8))
+            bar.pack(side=tk.LEFT, padx=(100, 8))
             yuzde = ttk.Label(satir, text="%0", width=20, anchor="w")
             yuzde.pack(side=tk.LEFT)
             self._platform_kanal[platform] = kanal
