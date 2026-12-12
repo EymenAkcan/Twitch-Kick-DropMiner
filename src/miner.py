@@ -4,7 +4,6 @@ import re
 import sys
 import time
 import logging
-import webbrowser
 from datetime import datetime, timezone
 from typing import Any, Optional, Callable, TYPE_CHECKING
 from dataclasses import dataclass, field
@@ -210,7 +209,6 @@ class DropMiner:
         self.secili_drop_idleri: list[str] = []
         self._hedef_degisti = False
         # Integrity nedeniyle talep edilemeyen droplar icin tarayici bir kez acilir
-        self._talep_sayfasi_acilan: set[str] = set()
         self._talep_engel: dict[str, float] = {}
         self._talep_engel_bildirildi: set[str] = set()
 
@@ -1182,14 +1180,9 @@ class DropMiner:
                         if sonuc == "INTEGRITY_REQUIRED":
                             drop.talep_edilebilir = True
                             self._talep_engel[drop.drop_id] = time.monotonic() + 1800
-                            acildi = self._talep_sayfasini_ac(drop)
                             if zorla_log or drop.drop_id not in self._talep_engel_bildirildi:
                                 self._talep_engel_bildirildi.add(drop.drop_id)
-                                self._log(f"{drop.drop_adi} (%100 tamamlandı!) Twitch bot koruması (integrity) otomatik talebi engelliyor.")
-                                if acildi:
-                                    self._log("Talep sayfası tarayıcıda açıldı: twitch.tv/drops/inventory → 'Talep Et' düğmesine bir kez bas.")
-                                else:
-                                    self._log("Tarayıcıdaki twitch.tv/drops/inventory sekmesinde 'Talep Et' düğmesine bir kez bas.")
+                                self._log(f"{drop.drop_adi} (%100 tamamlandı!) Twitch bot koruması (integrity) otomatik talebi engelliyor. Envanterden elle talep et.")
                         elif sonuc is True:
                             drop.talep_edildi = True
                             drop.talep_edilebilir = False
@@ -1198,21 +1191,6 @@ class DropMiner:
                             if zorla_log or not getattr(drop, "_integrity_loglandi", False):
                                 setattr(drop, "_integrity_loglandi", True)
                                 self._log(f"Drop talep edilemedi (önceden alınmış veya kısıtlı): {drop.drop_adi}")
-
-    def _talep_sayfasini_ac(self, drop: "DropBilgisi") -> bool:
-        """Twitch talebi integrity nedeniyle engellendiğinde envanter sayfasını bir kez açar.
-
-        Sayfa bu drop için daha önce açıldıysa tekrar sekme açmaz; False döner.
-        """
-        if drop.drop_id in self._talep_sayfasi_acilan:
-            return False
-        self._talep_sayfasi_acilan.add(drop.drop_id)
-        try:
-            webbrowser.open("https://www.twitch.tv/drops/inventory")
-            return True
-        except Exception as e:  # noqa: BLE001
-            logger.warning(f"Talep sayfası açılamadı: {e}")
-            return False
 
     def _drop_parse_et(
         self,
@@ -2011,12 +1989,7 @@ class DropMiner:
                                 self.aktif_drop.talep_edilebilir = True
                                 self._talep_engel[self.aktif_drop.drop_id] = time.monotonic() + 1800
                                 self._talep_engel_bildirildi.add(self.aktif_drop.drop_id)
-                                acildi = self._talep_sayfasini_ac(self.aktif_drop)
-                                self._log(f"{self.aktif_drop.drop_adi} (%100 tamamlandı!) Twitch bot koruması (integrity) otomatik talebi engelliyor.")
-                                if acildi:
-                                    self._log("Talep sayfası tarayıcıda açıldı: twitch.tv/drops/inventory → 'Talep Et' düğmesine bir kez bas.")
-                                else:
-                                    self._log("Tarayıcıdaki twitch.tv/drops/inventory sekmesinde 'Talep Et' düğmesine bir kez bas.")
+                                self._log(f"{self.aktif_drop.drop_adi} (%100 tamamlandı!) Twitch bot koruması (integrity) otomatik talebi engelliyor. Envanterden elle talep et.")
                             elif sonuc is True:
                                 self.aktif_drop.talep_edildi = True
                                 self.aktif_drop.talep_edilebilir = False

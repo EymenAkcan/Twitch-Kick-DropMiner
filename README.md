@@ -10,7 +10,9 @@ Twitch ve Kick üzerinde Rust drop'larını otomatik izleyen masaüstü uygulama
 ## Özellikler
 
 - Twitch ve Kick hesaplarını aynı arayüzden, ayrı kartlarda bağlama; token girişi ana ekrandaki hesap satırlarındadır
-- Twitch ve Kick için ayrı **Başlat** düğmeleri; izleme tek seferde seçilen platformda çalışır
+- Twitch ve Kick için ayrı **Başlat** düğmeleri; iki platform aynı anda çalışabilir
+- Platformlar renkleriyle ayrılır: Twitch mor, Kick yeşil; ayrı ilerleme çubukları ve durum satırları
+- Vurgu rengi Ayarlar'dan seçilebilir: mavi, mor, yeşil, turuncu, kırmızı
 - Twitch ve Kick işlemleri ayrı gruplarda: Twitch envanteri, Kick sandık/ödül penceresi ve Kick drop sayfası kısayolu
 - **Kick Sandık & Ödüller**: günlük sandık görevleri, açılmamış sandıklar ve hesaba geçmiş ödüller görüntülenir; görev ödülü talep edilebilir ve sandıklar açılabilir
 - Kick sandık görevleri drop kampanyaları listesinde **Kick** olarak görünür; ilerleme Kick API'sinden gelir ve alınmış görevler listeden kaldırılır

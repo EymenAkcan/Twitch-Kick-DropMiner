@@ -50,6 +50,15 @@ class DropMinerGUI:
     Acik_LOG_BG = "#ffffff"
     Acik_LOG_FG = "#1e1e1e"
 
+    # Vurgu rengi seçenekleri: (normal, açık/aktif)
+    VURGU_RENKLERI: dict[str, tuple[str, str]] = {
+        "mavi": ("#1f6feb", "#58a6ff"),
+        "mor": ("#8957e5", "#a371f7"),
+        "yesil": ("#2ea043", "#3fb950"),
+        "turuncu": ("#d29922", "#e3b341"),
+        "kirmizi": ("#da3633", "#f85149"),
+    }
+
     def __init__(self) -> None:
         self.ayarlar = Ayarlar()
         dil_ayarla(self.ayarlar.dil)
@@ -182,6 +191,9 @@ class DropMinerGUI:
 
     def _tema_uygula(self) -> None:
         """Karanlık veya açık temayı uygular."""
+        vurgu, vurgu_acik = self.VURGU_RENKLERI.get(
+            self.ayarlar.vurgu_rengi, self.VURGU_RENKLERI["mavi"]
+        )
         if self._karanlik_tema:
             self.root.configure(bg=self.Kuyu_BG)
             self._style = ttk.Style()
@@ -191,15 +203,15 @@ class DropMinerGUI:
             self._style.configure("TLabel", background=self.Kuyu_BG, foreground=self.Kuyu_FG)
             self._style.configure("TLabelframe", background=self.Kuyu_BG, foreground=self.Kuyu_FG)
             self._style.configure("TLabelframe.Label", background=self.Kuyu_BG, foreground=self.Kuyu_FG)
-            self._style.configure("TButton", background=self.Kuyu_BTN_BG, foreground=self.Kuyu_BTN_FG)
-            self._style.map("TButton", background=[("active", "#005a9e")], foreground=[("active", "#ffffff")])
+            self._style.configure("TButton", background=vurgu, foreground="#ffffff")
+            self._style.map("TButton", background=[("active", vurgu_acik)], foreground=[("active", "#ffffff")])
             self._style.configure("TEntry", fieldbackground=self.Kuyu_ENTRY_BG, foreground=self.Kuyu_ENTRY_FG)
             self._style.configure("TCheckbutton", background=self.Kuyu_BG, foreground=self.Kuyu_FG)
             self._style.map("TCheckbutton", background=[("active", self.Kuyu_BG)])
             self._style.configure("TSpinbox", fieldbackground=self.Kuyu_ENTRY_BG, foreground=self.Kuyu_ENTRY_FG)
             self._style.configure("Treeview", background=self.Kuyu_LISTBG, foreground=self.Kuyu_LISTFG, fieldbackground=self.Kuyu_LISTBG, rowheight=25)
             self._style.configure("Treeview.Heading", background=self.Kuyu_ENTRY_BG, foreground=self.Kuyu_FG)
-            self._style.map("Treeview", background=[("selected", "#007acc")], foreground=[("selected", "#ffffff")])
+            self._style.map("Treeview", background=[("selected", vurgu)], foreground=[("selected", "#ffffff")])
             # Platform filtresi (segment düğmeleri)
             self._style.configure(
                 "Filtre.Toolbutton",
@@ -210,7 +222,7 @@ class DropMinerGUI:
             )
             self._style.map(
                 "Filtre.Toolbutton",
-                background=[("selected", "#007acc"), ("active", "#3a3a3a")],
+                background=[("selected", vurgu), ("active", "#3a3a3a")],
                 foreground=[("selected", "#ffffff")],
             )
             self._style.configure(
@@ -219,8 +231,18 @@ class DropMinerGUI:
             self._style.configure(
                 "KickRozet.TLabel", foreground="#53fc18", font=("TkDefaultFont", 9, "bold")
             )
-            self._style.configure("Twitch.TButton", foreground="#a970ff")
-            self._style.configure("Kick.TButton", foreground="#53fc18")
+            self._style.configure("Twitch.TButton", foreground="#e0ccff", background="#4b2a7a")
+            self._style.map(
+                "Twitch.TButton",
+                background=[("active", "#6a3dab")],
+                foreground=[("active", "#ffffff")],
+            )
+            self._style.configure("Kick.TButton", foreground="#d4ffdd", background="#1c4a26")
+            self._style.map(
+                "Kick.TButton",
+                background=[("active", "#2a6b36")],
+                foreground=[("active", "#ffffff")],
+            )
             for ad, renk in (("Twitch", "#9146ff"), ("Kick", "#53fc18")):
                 self._style.configure(
                     f"{ad}.Horizontal.TProgressbar",
@@ -237,15 +259,15 @@ class DropMinerGUI:
             self._style.configure("TLabel", background=self.Acik_BG, foreground=self.Acik_FG)
             self._style.configure("TLabelframe", background=self.Acik_BG, foreground=self.Acik_FG)
             self._style.configure("TLabelframe.Label", background=self.Acik_BG, foreground=self.Acik_FG)
-            self._style.configure("TButton", background=self.Acik_BTN_BG, foreground=self.Acik_BTN_FG)
-            self._style.map("TButton", background=[("active", "#005a9e")], foreground=[("active", "#ffffff")])
+            self._style.configure("TButton", background=vurgu, foreground="#ffffff")
+            self._style.map("TButton", background=[("active", vurgu_acik)], foreground=[("active", "#ffffff")])
             self._style.configure("TEntry", fieldbackground=self.Acik_ENTRY_BG, foreground=self.Acik_ENTRY_FG)
             self._style.configure("TCheckbutton", background=self.Acik_BG, foreground=self.Acik_FG)
             self._style.map("TCheckbutton", background=[("active", self.Acik_BG)])
             self._style.configure("TSpinbox", fieldbackground=self.Acik_ENTRY_BG, foreground=self.Acik_ENTRY_FG)
             self._style.configure("Treeview", background=self.Acik_LISTBG, foreground=self.Acik_LISTFG, fieldbackground=self.Acik_LISTBG, rowheight=25)
             self._style.configure("Treeview.Heading", background=self.Acik_ENTRY_BG, foreground=self.Acik_FG)
-            self._style.map("Treeview", background=[("selected", "#007acc")], foreground=[("selected", "#ffffff")])
+            self._style.map("Treeview", background=[("selected", vurgu)], foreground=[("selected", "#ffffff")])
             self._style.configure(
                 "Filtre.Toolbutton",
                 background="#e9e9e9",
@@ -255,7 +277,7 @@ class DropMinerGUI:
             )
             self._style.map(
                 "Filtre.Toolbutton",
-                background=[("selected", "#007acc"), ("active", "#dcdcdc")],
+                background=[("selected", vurgu), ("active", "#dcdcdc")],
                 foreground=[("selected", "#ffffff")],
             )
             self._style.configure(
@@ -264,8 +286,18 @@ class DropMinerGUI:
             self._style.configure(
                 "KickRozet.TLabel", foreground="#1f9d4d", font=("TkDefaultFont", 9, "bold")
             )
-            self._style.configure("Twitch.TButton", foreground="#772ce8")
-            self._style.configure("Kick.TButton", foreground="#1f9d4d")
+            self._style.configure("Twitch.TButton", foreground="#4b1f8a", background="#e9dcff")
+            self._style.map(
+                "Twitch.TButton",
+                background=[("active", "#d3b8ff")],
+                foreground=[("active", "#2d1057")],
+            )
+            self._style.configure("Kick.TButton", foreground="#146c34", background="#dcf7e3")
+            self._style.map(
+                "Kick.TButton",
+                background=[("active", "#b8ecc6")],
+                foreground=[("active", "#0b4a22")],
+            )
             for ad, renk in (("Twitch", "#772ce8"), ("Kick", "#1f9d4d")):
                 self._style.configure(
                     f"{ad}.Horizontal.TProgressbar",
@@ -309,10 +341,11 @@ class DropMinerGUI:
         # Açılır listenin renkleri (dropdown)
         self.root.option_add("*TCombobox*Listbox.background", giris_bg)
         self.root.option_add("*TCombobox*Listbox.foreground", giris_fg)
-        self.root.option_add("*TCombobox*Listbox.selectBackground", "#007acc")
+        self.root.option_add("*TCombobox*Listbox.selectBackground", vurgu)
         self.root.option_add("*TCombobox*Listbox.selectForeground", "#ffffff")
 
         self._liste_kutulari_temasi()
+        self._tablo_etiketlerini_ayarla()
 
     def _log_alani_temasini_uygula(self) -> None:
         """Log alanını mevcut temaya göre renklendirir."""
@@ -442,6 +475,36 @@ class DropMinerGUI:
         else:
             self.hesap_uyari.configure(text=t("token_gerekli"))
 
+    def _tablo_etiketlerini_ayarla(self) -> None:
+        """Drop tablosunun platform ve ilerleme renklerini temaya göre ayarlar."""
+        if not hasattr(self, "tablo") or not self.tablo.winfo_exists():
+            return
+        if self._karanlik_tema:
+            platform_renkleri = {
+                "twitch": ("#2b1b40", "#d7c2ff"),
+                "kick": ("#16301b", "#c8ffd4"),
+            }
+            hazir_bg, hazir_fg = "#14532d", "#86efac"
+            izle_fg, offline_fg = "#58d68d", "#9aa0a6"
+        else:
+            platform_renkleri = {
+                "twitch": ("#f3ecff", "#4b1f8a"),
+                "kick": ("#eafaef", "#146c34"),
+            }
+            hazir_bg, hazir_fg = "#dcfce7", "#166534"
+            izle_fg, offline_fg = "#1e8449", "#6b7280"
+        for platform, (bg, fg) in platform_renkleri.items():
+            self.tablo.tag_configure(platform, background=bg, foreground=fg)
+            self.tablo.tag_configure(
+                f"{platform}_izleniyor", background=bg, foreground=izle_fg,
+                font=("TkDefaultFont", 9, "bold"),
+            )
+            self.tablo.tag_configure(f"{platform}_offline", background=bg, foreground=offline_fg)
+            self.tablo.tag_configure(
+                f"{platform}_hazir", background=hazir_bg, foreground=hazir_fg,
+                font=("TkDefaultFont", 9, "bold"),
+            )
+
     def _kampanya_tablosu_olustur(self, parent: ttk.Frame) -> None:
         """Kampanya tablosu, kategori ve drop seçim listelerini oluşturur."""
         cerceve = ttk.LabelFrame(parent, text=t("drop_kampanyalari"), padding=5)
@@ -503,10 +566,7 @@ class DropMinerGUI:
         self._tablo_menu.add_command(label=t("menu_sifirla"), command=self._isaretleri_sifirla)
         self.tablo.bind("<Button-3>", self._tablo_sag_tik)
         self.tablo.tag_configure("bolum", foreground="#9aa0a6", font=("TkDefaultFont", 9, "bold"))
-        # İlerleme renkleri: tamamlanan yeşil, izlenen açık yeşil, offline gri
-        self.tablo.tag_configure("tamam", foreground="#2ecc71")
-        self.tablo.tag_configure("izleniyor", foreground="#58d68d")
-        self.tablo.tag_configure("offline", foreground="#9aa0a6")
+        self._tablo_etiketlerini_ayarla()
 
         # --- Sağ: kategori ve drop seçimi ---
         sag = ttk.Frame(ic, width=400)
@@ -570,11 +630,14 @@ class DropMinerGUI:
             bg, fg = self.Kuyu_ENTRY_BG, self.Kuyu_FG
         else:
             bg, fg = "#ffffff", self.Acik_ENTRY_FG
+        secim_rengi = self.VURGU_RENKLERI.get(
+            self.ayarlar.vurgu_rengi, self.VURGU_RENKLERI["mavi"]
+        )[0]
         for liste in (self.kategori_listesi, self.drop_listesi):
             if not liste.winfo_exists():
                 continue
             liste.configure(
-                bg=bg, fg=fg, selectbackground="#007acc", selectforeground="#ffffff",
+                bg=bg, fg=fg, selectbackground=secim_rengi, selectforeground="#ffffff",
                 highlightbackground=bg, highlightcolor=bg,
             )
 
@@ -769,7 +832,6 @@ class DropMinerGUI:
         )
         self.rehber_btn.pack(side=tk.RIGHT)
 
-        self._platform_durum: dict[str, ttk.Label] = {}
         self._platform_kanal: dict[str, ttk.Label] = {}
         self._platform_aktif: dict[str, ttk.Label] = {}
         self._platform_bar: dict[str, ttk.Progressbar] = {}
@@ -782,24 +844,22 @@ class DropMinerGUI:
             satir = ttk.Frame(cerceve)
             satir.pack(fill=tk.X, pady=1)
             ttk.Label(satir, text=ad, style=rozet_stil, width=8).pack(side=tk.LEFT)
-            durum = ttk.Label(satir, text=t("bagli_degil"), foreground="red", width=16, anchor="w")
-            durum.pack(side=tk.LEFT)
-            kanal = ttk.Label(satir, text=t("yok"), width=18, anchor="w")
+            kanal = ttk.Label(satir, text=t("yok"), width=16, anchor="w")
             kanal.pack(side=tk.LEFT)
-            aktif = ttk.Label(satir, text=t("yok"), width=26, anchor="w")
-            aktif.pack(side=tk.LEFT)
-            bar = ttk.Progressbar(satir, mode="determinate", maximum=100, style=bar_stil)
-            bar.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(6, 6))
-            yuzde = ttk.Label(satir, text="%0", width=12)
+            aktif = ttk.Label(satir, text=t("yok"), anchor="w")
+            aktif.pack(side=tk.LEFT, fill=tk.X, expand=True)
+            bar = ttk.Progressbar(
+                satir, mode="determinate", maximum=100, style=bar_stil, length=170
+            )
+            bar.pack(side=tk.LEFT, padx=(6, 6))
+            yuzde = ttk.Label(satir, text="%0", width=11)
             yuzde.pack(side=tk.LEFT)
-            self._platform_durum[platform] = durum
             self._platform_kanal[platform] = kanal
             self._platform_aktif[platform] = aktif
             self._platform_bar[platform] = bar
             self._platform_yuzde[platform] = yuzde
 
         # Eski kodla uyumluluk için Twitch bileşenleri
-        self.aktif_platform_etiketi = self._platform_durum["twitch"]
         self.kanal_etiketi = self._platform_kanal["twitch"]
         self.aktif_drop_etiketi = self._platform_aktif["twitch"]
         self.ilerleme_cubugu = self._platform_bar["twitch"]
@@ -1081,12 +1141,8 @@ class DropMinerGUI:
             text=t("dogrulaniyor") if kick_var else t("bagli_degil"),
             foreground="orange" if kick_var else "red",
         )
-        for platform, var in (("twitch", twitch_var), ("kick", kick_var)):
-            if platform in self._platform_durum:
-                self._platform_durum[platform].configure(
-                    text=t("dogrulaniyor") if var else t("bagli_degil"),
-                    foreground="orange" if var else "red",
-                )
+        for platform in ("twitch", "kick"):
+            if platform in self._platform_kanal:
                 self._platform_kanal[platform].configure(text=t("yok"))
                 self._platform_aktif[platform].configure(text=t("yok"))
                 self._platform_bar[platform]["value"] = 0
@@ -1197,9 +1253,6 @@ class DropMinerGUI:
             etiket = self._platform_kanal.get(platform)
             if etiket is not None and etiket.winfo_exists():
                 etiket.configure(text=metin)
-            durum = self._platform_durum.get(platform)
-            if durum is not None and durum.winfo_exists() and metin not in ("", t("yok")):
-                durum.configure(text=t("izleme_aktif"), foreground="#2ecc71")
         self._gui_kuyruk.put(_guncelle)
 
     def _filtre_degisti(self) -> None:
@@ -1318,7 +1371,7 @@ class DropMinerGUI:
                         "-",
                         "-",
                         t("bagli") if kamp.hesap_bagli else t("bagli_degil"),
-                    ))
+                    ), tags=(kamp.platform,))
                 else:
                     # Drop'lar süreye göre sıralı: 60 dk, 120 dk, 180 dk ...
                     for drop in sorted(kamp.droplar, key=lambda d: d.gereken_dakika):
@@ -1336,10 +1389,10 @@ class DropMinerGUI:
 
                         if drop.talep_edilebilir:
                             durum = t("simdi_al")
+                        elif drop.tamamlandi or drop.resmi_yuzde >= 100:
+                            durum = t("tamamlandi")
                         elif drop.drop_id in aktif_drop_idleri:
                             durum = t("izleniyor", yuzde=drop.resmi_yuzde)
-                        elif drop.tamamlandi:
-                            durum = t("tamamlandi")
                         elif kamp.kampanya_id in aktif_kamp_idleri:
                             durum = t("sirada")
                         elif kamp.streamer_drop and canli is not True:
@@ -1352,15 +1405,15 @@ class DropMinerGUI:
                         else:
                             durum = t("bekliyor", canli=canli_ek)
 
-                        # Satır rengi: tamamlanan yeşil, izlenen açık yeşil, offline gri
-                        if drop.talep_edilebilir or drop.tamamlandi:
-                            etiketler = ("tamam",)
+                        # Satır rengi: platform rengi + hazır/izleniyor/offline durumu
+                        if drop.talep_edilebilir or drop.tamamlandi or drop.resmi_yuzde >= 100:
+                            etiketler = (f"{kamp.platform}_hazir",)
                         elif drop.drop_id in aktif_drop_idleri:
-                            etiketler = ("izleniyor",)
+                            etiketler = (f"{kamp.platform}_izleniyor",)
                         elif kamp.streamer_drop and canli is not True:
-                            etiketler = ("offline",)
+                            etiketler = (f"{kamp.platform}_offline",)
                         else:
-                            etiketler = ()
+                            etiketler = (kamp.platform,)
 
                         iid = self.tablo.insert("", tk.END, values=(
                             platform_adi,
@@ -2011,19 +2064,11 @@ class DropMinerGUI:
         for miner in self._minerler():
             if miner.calisiyor:
                 miner.durdur()
-        for platform, oturum in (("twitch", self.api), ("kick", self.kick_api)):
+        for platform in ("twitch", "kick"):
             self._platform_kanal[platform].configure(text=t("yok"))
             self._platform_aktif[platform].configure(text=t("yok"))
             self._platform_bar[platform]["value"] = 0
             self._platform_yuzde[platform].configure(text="%0")
-            if oturum is not None:
-                self._platform_durum[platform].configure(
-                    text=t("durum_durduruldu"), foreground="#e67e22"
-                )
-            else:
-                self._platform_durum[platform].configure(
-                    text=t("bagli_degil"), foreground="red"
-                )
         self._baslat_dugmeleri_guncelle()
         self._calisma_durumu_goster(False)
 
@@ -2069,6 +2114,7 @@ class DropMinerGUI:
 
         tema_secim = tk.StringVar(value=t(self.ayarlar.tema))
         dil_secim = tk.StringVar(value=DILLER[self.ayarlar.dil])
+        vurgu_secim = tk.StringVar(value=t(self.ayarlar.vurgu_rengi))
         arka_plan = tk.BooleanVar(value=self.ayarlar.kapatinca_arka_planda)
         tam_ekran = tk.BooleanVar(value=self.ayarlar.pencere_tam_ekran)
 
@@ -2090,6 +2136,12 @@ class DropMinerGUI:
             gorunum, textvariable=dil_secim, state="readonly", width=18,
             values=[DILLER["tr"], DILLER["en"]],
         ).grid(row=1, column=1, sticky="w", padx=(8, 0), pady=2)
+
+        ttk.Label(gorunum, text=t("vurgu_rengi") + ":").grid(row=2, column=0, sticky="w", pady=2)
+        ttk.Combobox(
+            gorunum, textvariable=vurgu_secim, state="readonly", width=18,
+            values=[t("mavi"), t("mor"), t("yesil"), t("turuncu"), t("kirmizi")],
+        ).grid(row=2, column=1, sticky="w", padx=(8, 0), pady=2)
 
         # --- Davranış ---
         davranis = ttk.LabelFrame(icerik, text=t("ayarlar_genel"), padding=8)
@@ -2126,11 +2178,19 @@ class DropMinerGUI:
                 t("acik"): "acik",
                 t("sistem"): "sistem",
             }.get(tema_secim.get(), "karanlik")
-            dil_kodu = {v: k for k, v in DILLER.items()}.get(dil_secim.get(), "tr")
+            dil_kodu = {v: k for k, v in DILLER.items()}.get(dil_secim.get(), "en")
             dil_degisti = dil_kodu != self.ayarlar.dil
+            vurgu_kodu = {
+                t("mavi"): "mavi",
+                t("mor"): "mor",
+                t("yesil"): "yesil",
+                t("turuncu"): "turuncu",
+                t("kirmizi"): "kirmizi",
+            }.get(vurgu_secim.get(), "mavi")
 
             self.ayarlar.tema = secili_tema
             self.ayarlar.dil = dil_kodu
+            self.ayarlar.vurgu_rengi = vurgu_kodu
             self.ayarlar.kapatinca_arka_planda = arka_plan.get()
             self.ayarlar.pencere_tam_ekran = tam_ekran.get()
             self.ayarlar.kaydet()

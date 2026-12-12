@@ -16,6 +16,7 @@ VARSAYILAN_AYARLAR: dict[str, Any] = {
     "otomatik_baslat": True,
     "otomatik_talep": False,
     "tema": "karanlik",          # karanlik | acik | sistem
+    "vurgu_rengi": "mavi",       # mavi | mor | yesil | turuncu | kirmizi
     "dil": "en",                 # tr | en
     "kapatinca_arka_planda": True,
     "pencere_boyut": "1480x780",
@@ -33,6 +34,7 @@ class Ayarlar:
         self.otomatik_baslat: bool = VARSAYILAN_AYARLAR["otomatik_baslat"]
         self.otomatik_talep: bool = VARSAYILAN_AYARLAR["otomatik_talep"]
         self.tema: str = VARSAYILAN_AYARLAR["tema"]
+        self.vurgu_rengi: str = VARSAYILAN_AYARLAR["vurgu_rengi"]
         self.dil: str = VARSAYILAN_AYARLAR["dil"]
         self.kapatinca_arka_planda: bool = VARSAYILAN_AYARLAR["kapatinca_arka_planda"]
         self.pencere_boyut: str = VARSAYILAN_AYARLAR["pencere_boyut"]
@@ -61,6 +63,8 @@ class Ayarlar:
             ))
             tema = str(veri.get("tema", VARSAYILAN_AYARLAR["tema"]))
             self.tema = tema if tema in ("karanlik", "acik", "sistem") else "karanlik"
+            vurgu = str(veri.get("vurgu_rengi", VARSAYILAN_AYARLAR["vurgu_rengi"]))
+            self.vurgu_rengi = vurgu if vurgu in ("mavi", "mor", "yesil", "turuncu", "kirmizi") else "mavi"
             dil = str(veri.get("dil", VARSAYILAN_AYARLAR["dil"]))
             self.dil = dil if dil in ("tr", "en") else "tr"
             try:
@@ -117,6 +121,7 @@ class Ayarlar:
                 "otomatik_baslat": self.otomatik_baslat,
                 "otomatik_talep": self.otomatik_talep,
                 "tema": self.tema,
+                "vurgu_rengi": self.vurgu_rengi,
                 "dil": self.dil,
                 "kapatinca_arka_planda": self.kapatinca_arka_planda,
                 "pencere_boyut": self.pencere_boyut,
