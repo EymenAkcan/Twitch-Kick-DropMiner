@@ -58,7 +58,7 @@ class DropMinerGUI:
         self.root = tk.Tk()
         self.root.title(t("uygulama_baslik"))
         self.root.geometry(self.ayarlar.pencere_boyut)
-        self.root.minsize(1250, 560)
+        self.root.minsize(1380, 600)
 
         self.api: Optional[TwitchAPI] = None
         self.kick_api: Optional[KickAPI] = None
@@ -479,7 +479,7 @@ class DropMinerGUI:
         self.tablo.tag_configure("offline", foreground="#9aa0a6")
 
         # --- Sağ: kategori ve drop seçimi ---
-        sag = ttk.Frame(ic, width=340)
+        sag = ttk.Frame(ic, width=400)
         sag.pack(side=tk.RIGHT, fill=tk.Y, padx=(8, 0))
         sag.pack_propagate(False)
 
@@ -490,7 +490,7 @@ class DropMinerGUI:
         kat_kutu = ttk.Frame(kat)
         kat_kutu.pack(fill=tk.X)
         self.kategori_listesi = tk.Listbox(
-            kat_kutu, height=6, selectmode=tk.MULTIPLE, exportselection=False,
+            kat_kutu, height=8, selectmode=tk.MULTIPLE, exportselection=False,
             activestyle="none", highlightthickness=0,
         )
         kat_scroll = ttk.Scrollbar(kat_kutu, orient=tk.VERTICAL, command=self.kategori_listesi.yview)
@@ -514,7 +514,7 @@ class DropMinerGUI:
         liste_cerceve = ttk.Frame(drop_kutu)
         liste_cerceve.pack(fill=tk.BOTH, expand=True)
         self.drop_listesi = tk.Listbox(
-            liste_cerceve, height=4, selectmode=tk.BROWSE, exportselection=False,
+            liste_cerceve, height=10, selectmode=tk.BROWSE, exportselection=False,
             activestyle="none", highlightthickness=0,
         )
         drop_scroll = ttk.Scrollbar(liste_cerceve, orient=tk.VERTICAL, command=self.drop_listesi.yview)
@@ -562,6 +562,8 @@ class DropMinerGUI:
         kategoriler: dict[str, str] = {"rust": "Rust"}
         for k in self._son_kampanyalar:
             # Kategori anahtarı oyun adıdır; seçimler de aynı anahtarla yapılır.
+            if k.oyun_slug == "kick-odulleri":
+                continue
             anahtar = kategori_anahtari(k)
             if anahtar:
                 kategoriler.setdefault(anahtar, k.oyun_adi or anahtar)
@@ -821,6 +823,10 @@ class DropMinerGUI:
             kick, text=t("kick_sandik_oduller"), command=self._kick_odulleri_penceresi
         )
         self.kick_odul_btn.pack(side=tk.LEFT, padx=(0, 4))
+        self.kick_izle_btn = ttk.Button(
+            kick, text=t("tarayicida_izle"), command=self._kick_tarayicida_izle
+        )
+        self.kick_izle_btn.pack(side=tk.LEFT, padx=(0, 4))
         self.kick_drop_btn = ttk.Button(
             kick, text=t("kick_drop_sayfasi"), command=self._kick_drop_sayfasini_ac
         )
@@ -1058,6 +1064,7 @@ class DropMinerGUI:
             self.log_alani.configure(state="normal")
             self.log_alani.insert(tk.END, satirli)
             self.log_alani.see(tk.END)
+            self.log_alani.yview_moveto(1.0)
             self.log_alani.configure(state="disabled")
 
         self._gui_kuyruk.put(_guncelle)
@@ -1470,6 +1477,32 @@ class DropMinerGUI:
         webbrowser.open("https://kick.com/drops/campaigns")
         self._log_yaz(t("kick_drop_sayfasi_acildi"))
 
+    def _kick_tarayicida_izle(self) -> None:
+        """Canlı Kick yayınını tarayıcıda açar; izleme süresi gerçek oynatıcıdan sayılır."""
+        if self.miner is None or self._async_loop is None:
+            webbrowser.open("https://kick.com/drops/campaigns")
+            return
+        self._log_yaz(t("kick_kanal_araniyor"))
+
+        async def _bul() -> None:
+            kanal = None
+            try:
+                kanal = await self.miner._kick_genel_kanal_bul()
+            except Exception:  # noqa: BLE001
+                kanal = None
+
+            def _ac() -> None:
+                if kanal is not None:
+                    webbrowser.open(f"https://kick.com/{kanal.kanal_login}")
+                    self._log_yaz(t("kick_tarayicida_acildi", kanal=kanal.kanal_adi))
+                else:
+                    webbrowser.open("https://kick.com/drops/campaigns")
+                    self._log_yaz(t("kick_canli_yok"))
+
+            self._gui_kuyruk.put(_ac)
+
+        asyncio.run_coroutine_threadsafe(_bul(), self._async_loop)
+
     def _kick_odulleri_penceresi(self) -> None:
         """Kick görev/sandık ve kazanılmış ödülleri gösteren pencereyi açar."""
         if self.kick_api is None:
@@ -1488,17 +1521,23 @@ class DropMinerGUI:
         pencere = tk.Toplevel(self.root)
         self._kick_odul_penceresi = pencere
         pencere.title(t("kick_odul_baslik"))
-        pencere.geometry("820x640")
+        pencere.geometry("880x760")
+        pencere.minsize(780, 620)
+        pencere.resizable(True, True)
         pencere.transient(self.root)
         arka = self.Kuyu_BG if self._karanlik_tema else self.Acik_BG
         pencere.configure(bg=arka)
         try:
             self.root.update_idletasks()
-            x = self.root.winfo_x() + max(0, (self.root.winfo_width() - 820) // 2)
-            y = self.root.winfo_y() + max(0, (self.root.winfo_height() - 640) // 2)
-            pencere.geometry(f"820x640+{x}+{y}")
+            x = self.root.winfo_x() + max(0, (self.root.winfo_width() - 880) // 2)
+            y = self.root.winfo_y() + max(0, (self.root.winfo_height() - 760) // 2)
+            pencere.geometry(f"880x760+{x}+{y}")
         except tk.TclError:
             pass
+
+        # Alt düğmeler her zaman görünsün: içerikten önce alta yerleştirilir.
+        alt = ttk.Frame(pencere, padding=(10, 0, 10, 10))
+        alt.pack(side=tk.BOTTOM, fill=tk.X)
 
         icerik = ttk.Frame(pencere, padding=10)
         icerik.pack(fill=tk.BOTH, expand=True)
@@ -1572,8 +1611,6 @@ class DropMinerGUI:
         odul_agaci.pack(fill=tk.BOTH, expand=True)
 
         # --- Alt düğmeler ---
-        alt = ttk.Frame(icerik)
-        alt.pack(fill=tk.X, pady=(6, 0))
         ttk.Button(alt, text=t("yenile"), command=lambda: _yukle()).pack(side=tk.LEFT, padx=(0, 4))
         ttk.Button(
             alt, text=t("kick_drop_sayfasi"), command=self._kick_drop_sayfasini_ac
@@ -1855,6 +1892,8 @@ class DropMinerGUI:
         self.miner.hedef_platform = platform
         self.miner.baslat(self._async_loop)
         self._log_yaz(t("izleme_basladi", platform=t("filtre_hepsi") if platform == "hepsi" else platform.upper()))
+        if platform == "kick":
+            self._log_yaz(t("kick_izleme_ipucu"))
         self._baslat_dugmeleri_guncelle()
         self.durdur_btn.configure(state="normal")
         self._calisma_durumu_goster(True)

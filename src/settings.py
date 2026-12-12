@@ -18,7 +18,7 @@ VARSAYILAN_AYARLAR: dict[str, Any] = {
     "tema": "karanlik",          # karanlik | acik | sistem
     "dil": "tr",                 # tr | en
     "kapatinca_arka_planda": True,
-    "pencere_boyut": "1420x760",
+    "pencere_boyut": "1480x780",
     "platform_filtre": "hepsi",  # hepsi | twitch | kick
     "kategoriler": ["rust"],     # izlenecek oyun slug/ad listesi (varsayilan: Rust)
 }

@@ -13,6 +13,7 @@ Kimlik doğrulama: oturum çerezindeki ``session_token`` değeri
 
 import asyncio
 import logging
+import time
 from typing import Any, Optional
 from urllib.parse import urljoin
 
@@ -25,6 +26,11 @@ logger = logging.getLogger("DropMiner.kick")
 KICK_BASE = "https://web.kick.com/api/v1"
 KICK_BASE_V2 = "https://web.kick.com/api/v2"
 KICK_CHANNEL_URL = "https://kick.com/api/v2/channels/{slug}"
+VIEWER_TOKEN_URL = "https://websockets.kick.com/viewer/v1/token"
+VIEWER_WS_URL = "wss://websockets.kick.com/viewer/v1/connect"
+VIEWER_CLIENT_TOKEN = "e1393935a959b4020a4491574f6490129f678acdaa92760471263db43487f823"
+VIEWER_OLAY_ARALIGI = 60
+VIEWER_PING_ARALIGI = 30
 
 
 class KickAPI:
@@ -344,14 +350,20 @@ class KickAPI:
         livestream = bilgi.get("livestream")
         if not livestream or livestream.get("is_live") is False:
             return None
+        kullanici = bilgi.get("user") or {}
+        etiketler = kullanici.get("tags") or livestream.get("tags") or []
+        if not isinstance(etiketler, list):
+            etiketler = []
         return {
             "id": str(bilgi.get("id") or ""),
             "slug": str(bilgi.get("slug") or slug),
-            "name": str((bilgi.get("user") or {}).get("username") or bilgi.get("slug") or slug),
+            "name": str(kullanici.get("username") or bilgi.get("slug") or slug),
             "livestream_id": str(livestream.get("id") or ""),
             "viewer_count": int(livestream.get("viewer_count") or 0),
             "playback_url": livestream.get("playback_url") or bilgi.get("playback_url") or "",
             "category": ((livestream.get("categories") or [{}])[0]).get("name", ""),
+            "language": str(kullanici.get("language") or livestream.get("language") or ""),
+            "tags": [str(etiket) for etiket in etiketler],
         }
 
     async def kategori_canli_kanallari(self, slug: str, limit: int = 10) -> list[dict]:
@@ -437,3 +449,84 @@ class KickAPI:
         except (aiohttp.ClientError, asyncio.TimeoutError) as e:
             logger.debug(f"Kick izleme hatasi ({kanal_login}): {e}")
             return False
+
+    async def izleme_bilgisi(self, slug: str) -> Optional[dict]:
+        """Viewer websocket için livestream UUID'si ve dil bilgisini döndürür."""
+        durum, veri = await self._istek("GET", f"{KICK_BASE}/channels/{slug}/livestream")
+        if durum != 200 or not isinstance(veri, dict):
+            return None
+        veri = veri.get("data") if isinstance(veri.get("data"), dict) else {}
+        ls = veri.get("livestream") if isinstance(veri.get("livestream"), dict) else {}
+        if not ls:
+            return None
+        kategori = ls.get("category") if isinstance(ls.get("category"), dict) else {}
+        return {
+            "livestream_id": str(ls.get("id") or ""),
+            "vod_id": str(ls.get("vod_id") or ""),
+            "language": str(ls.get("language") or ""),
+            "category_slug": str(kategori.get("slug") or ""),
+        }
+
+    async def viewer_token_al(self) -> Optional[str]:
+        """Kick viewer websocket'i için kısa ömürlü token alır."""
+        oturum = await self.oturum_al()
+        basliklar = dict(self._basliklar())
+        basliklar["X-CLIENT-TOKEN"] = VIEWER_CLIENT_TOKEN
+        try:
+            async with oturum.get(VIEWER_TOKEN_URL, headers=basliklar) as yanit:
+                if yanit.status != 200:
+                    logger.warning(f"Kick viewer token alinamadi (HTTP {yanit.status})")
+                    return None
+                veri = await yanit.json(content_type=None)
+        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+            logger.debug(f"Kick viewer token hatasi: {e}")
+            return None
+        token = ((veri or {}).get("data") or {}).get("token")
+        return str(token) if token else None
+
+    async def izleme_oturumu(
+        self, channel_id: str, livestream_id: str, vod_id: str = ""
+    ) -> None:
+        """Viewer websocket'ine bağlanıp Kick'e düzenli izleme olayı gönderir.
+
+        Kick izleme süresini bu olaylarla sayar; yalnızca HLS parçası indirmek
+        süre saydırmaz. Görev iptal edilene kadar çalışır.
+        """
+        token = await self.viewer_token_al()
+        if not token:
+            return
+        oturum = await self.oturum_al()
+        url = f"{VIEWER_WS_URL}?token={token}"
+        kanal_id: Any = int(channel_id) if str(channel_id).isdigit() else channel_id
+        try:
+            async with oturum.ws_connect(
+                url,
+                headers={"Origin": "https://kick.com", "User-Agent": USER_AGENT},
+                heartbeat=None,
+            ) as ws:
+                son_ping = 0.0
+                son_olay = 0.0
+                while True:
+                    simdi = time.monotonic()
+                    if simdi - son_ping >= VIEWER_PING_ARALIGI:
+                        await ws.send_json({"type": "ping"})
+                        son_ping = simdi
+                    if simdi - son_olay >= VIEWER_OLAY_ARALIGI:
+                        await ws.send_json({
+                            "type": "user_event",
+                            "data": {"message": {
+                                "name": "tracking.user.watch.livestream",
+                                "channel_id": kanal_id,
+                                "livestream_id": livestream_id,
+                                "vod_id": vod_id,
+                            }},
+                        })
+                        son_olay = simdi
+                    try:
+                        await asyncio.wait_for(ws.receive(), timeout=1)
+                    except asyncio.TimeoutError:
+                        pass
+        except asyncio.CancelledError:
+            raise
+        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+            logger.debug(f"Kick izleme oturumu hatasi: {e}")

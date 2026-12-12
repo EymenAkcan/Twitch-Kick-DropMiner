@@ -36,6 +36,9 @@ def kategori_uygun(kampanya: "KampanyaOzet", kategoriler: set[str]) -> bool:
     """
     if not kategoriler:
         return True
+    # Kick sandık görevleri oyuna bağlı değildir; her zaman gösterilir.
+    if kampanya.platform == "kick" and kampanya.oyun_slug == "kick-odulleri":
+        return True
     ad = (kampanya.oyun_adi or "").strip().lower()
     slug = (kampanya.oyun_slug or "").strip().lower()
     for anahtar in kategoriler:
@@ -193,6 +196,12 @@ class DropMiner:
         self._son_alinan_sayi = -1
         self._son_facepunch_sayi = -1
         self._son_sandik_sayisi: Optional[int] = None
+        self._son_gorev_zamani = 0.0
+        self._son_gorevler: list[dict] = []
+        self._kick_genel_kanal: Optional["KanalBilgisi"] = None
+        self._kick_genel_kanal_bitis = 0.0
+        self._kick_ws_gorevi: Optional[asyncio.Task[None]] = None
+        self._kick_ws_anahtar: tuple[str, str, str] = ("", "", "")
         self._cache_dosyasi = uygulama_klasoru() / "kampanya_cache.json"
         self._cache_yukle()
         # Kategori filtresi (oyun slug/ad, kucuk harf). Bos ise tum kategoriler.
@@ -324,6 +333,41 @@ class DropMiner:
         """Kick oturumunu bağlar veya kaldırır (None)."""
         self.kick_api = kick_api
 
+    def _kick_ws_durdur(self) -> None:
+        """Kick izleme websocket görevini durdurur."""
+        gorev = self._kick_ws_gorevi
+        self._kick_ws_gorevi = None
+        self._kick_ws_anahtar = ("", "", "")
+        if gorev is not None and not gorev.done():
+            gorev.cancel()
+
+    async def _kick_ws_baslat(self, kanal: KanalBilgisi) -> bool:
+        """Kick izleme websocket'ini (yeniden) başlatır."""
+        if self.kick_api is None:
+            return False
+        bilgi = await self.kick_api.izleme_bilgisi(kanal.kanal_login)
+        livestream_id = str((bilgi or {}).get("livestream_id") or "")
+        if not livestream_id:
+            return False
+        anahtar = (
+            str(kanal.kanal_id),
+            livestream_id,
+            str((bilgi or {}).get("vod_id") or ""),
+        )
+        if (
+            self._kick_ws_gorevi is not None
+            and not self._kick_ws_gorevi.done()
+            and self._kick_ws_anahtar == anahtar
+        ):
+            return True
+        self._kick_ws_durdur()
+        self._kick_ws_anahtar = anahtar
+        self._kick_ws_gorevi = asyncio.create_task(
+            self.kick_api.izleme_oturumu(*anahtar)
+        )
+        self._log(f"Kick izleme oturumu (deneysel) başladı: {kanal.kanal_adi}")
+        return True
+
     async def _kick_kampanyalari_ekle(
         self,
         sonuclar: list["KampanyaOzet"],
@@ -410,6 +454,57 @@ class DropMiner:
                         drop.mevcut_dakika = eski.mevcut_dakika
                 ozet.droplar.append(drop)
 
+            sonuclar.append(ozet)
+            bilinen_ids.add(kampanya_id)
+
+        # Kick görevleri / sandık ilerlemeleri (alınmış olanlar gösterilmez)
+        if time.monotonic() - self._son_gorev_zamani > 60:
+            self._son_gorev_zamani = time.monotonic()
+            try:
+                self._son_gorevler = await self.kick_api.challenge_getir()
+            except Exception as e:  # noqa: BLE001
+                logger.debug(f"Kick gorevleri alinamadi: {e}")
+
+        for gorev in self._son_gorevler:
+            gorev_id = str(gorev.get("id") or "")
+            if not gorev_id or str(gorev.get("status") or "") == "claimed":
+                continue
+            kosul = gorev.get("condition") or {}
+            try:
+                gereken = int(kosul.get("threshold") or 0)
+                ilerleme = int(kosul.get("progress") or 0)
+            except (TypeError, ValueError):
+                continue
+            if gereken <= 0:
+                continue
+            kampanya_id = f"kick-gorev-{gorev_id}"
+            if kampanya_id in bilinen_ids:
+                continue
+            gorev_adi = str(gorev.get("name") or "Kick Görevi")
+            ozet = KampanyaOzet(
+                kampanya_id=kampanya_id,
+                kampanya_adi=f"{gorev_adi} (Kick Sandık)",
+                oyun_adi="Kick Ödülleri",
+                oyun_slug="kick-odulleri",
+                oyun_id="",
+                baslangic="",
+                bitis="",
+                hesap_bagli=True,
+                platform="kick",
+            )
+            drop = DropBilgisi(
+                drop_id=f"kick-gorev-drop-{gorev_id}",
+                drop_adi=gorev_adi,
+                kampanya_adi=ozet.kampanya_adi,
+                oyun_adi=ozet.oyun_adi,
+                gereken_dakika=gereken,
+                mevcut_dakika=min(ilerleme, gereken),
+                talep_edilebilir=ilerleme >= gereken,
+                talep_id=gorev_id,
+                talep_edildi=False,
+                platform="kick",
+            )
+            ozet.droplar.append(drop)
             sonuclar.append(ozet)
             bilinen_ids.add(kampanya_id)
 
@@ -599,7 +694,7 @@ class DropMiner:
                 self._log("Kampanya yüklemesi zaten sürüyor, sonucu bekleniyor...")
             async with self._yukleme_kilidi:
                 pass
-            return self.kampanyalar
+            # Beklemenin ardından istenen güncel veriyi yükle (eski sonucu döndürme).
         async with self._yukleme_kilidi:
             return await self._kampanyalari_yukle_ic(sessiz)
 
@@ -1018,6 +1113,30 @@ class DropMiner:
                 elif target_drop.mevcut_dakika >= target_drop.gereken_dakika and target_drop.gereken_dakika > 0:
                     target_drop.talep_edilebilir = True
 
+        # Kick sandık görevlerinin ilerlemesini yerel satırlara işle
+        if time.monotonic() - self._son_gorev_zamani > 60:
+            self._son_gorev_zamani = time.monotonic()
+            try:
+                self._son_gorevler = await self.kick_api.challenge_getir()
+            except Exception as e:  # noqa: BLE001
+                logger.debug(f"Kick gorev ilerlemesi alinamadi: {e}")
+        for gorev in self._son_gorevler:
+            gorev_id = str(gorev.get("id") or "")
+            kosul = gorev.get("condition") or {}
+            target_drop = self.drop_bul(f"kick-gorev-drop-{gorev_id}")
+            if not target_drop:
+                continue
+            try:
+                ilerleme = int(kosul.get("progress") or 0)
+            except (TypeError, ValueError):
+                continue
+            target_drop.mevcut_dakika = min(ilerleme, target_drop.gereken_dakika)
+            if str(gorev.get("status") or "") == "claimed":
+                target_drop.talep_edildi = True
+                target_drop.talep_edilebilir = False
+            elif target_drop.mevcut_dakika >= target_drop.gereken_dakika > 0:
+                target_drop.talep_edilebilir = True
+
     async def tum_droplari_talep_et(self, zorla_log: bool = False) -> None:
         """Tüm talep edilebilir durumdaki veya tamamlanmış olan drop'ları talep eder."""
         for kamp in self.kampanyalar:
@@ -1025,6 +1144,18 @@ class DropMiner:
                 if (drop.talep_edilebilir or (drop.mevcut_dakika >= drop.gereken_dakika and drop.gereken_dakika > 0)) and not drop.talep_edildi:
                     if kamp.platform == "kick" or drop.platform == "kick":
                         if self.kick_api is None:
+                            continue
+                        if str(kamp.kampanya_id).startswith("kick-gorev-"):
+                            self._log(f"Kick sandık ödülü talep ediliyor: {drop.drop_adi}")
+                            sonuc = await self.kick_api.challenge_talep_et(str(drop.talep_id or ""))
+                            if sonuc:
+                                drop.talep_edildi = True
+                                drop.talep_edilebilir = False
+                                self._log(f"Kick sandık ödülü alındı: {drop.drop_adi}")
+                            else:
+                                hata = getattr(self.kick_api, "son_talep_hatasi", "")
+                                ek = f" — {hata}" if hata else ""
+                                self._log(f"Kick sandık ödülü alınamadı: {drop.drop_adi}{ek}")
                             continue
                         if zorla_log or not getattr(drop, "_integrity_loglandi", False):
                             self._log(f"Kick drop talep ediliyor: {drop.drop_adi} ({kamp.kampanya_adi})")
@@ -1481,10 +1612,76 @@ class DropMiner:
 
         return None
 
+    @staticmethod
+    def _kick_turkce_mi(kanal: dict) -> bool:
+        """Kick kanalı Türkçe mi (dil veya etiketlerden)?"""
+        dil = str(kanal.get("language") or "").strip().lower()
+        if dil in ("tr", "turkish", "türkçe", "turkce"):
+            return True
+        for etiket in kanal.get("tags") or []:
+            etiket = str(etiket).strip().lower()
+            if etiket in ("tr", "turkish", "türkçe", "turkce"):
+                return True
+            if "türk" in etiket or "turk" in etiket:
+                return True
+        return False
+
+    async def _kick_genel_kanal_bul(self) -> Optional[KanalBilgisi]:
+        """Kick sandık görevleri için herhangi bir canlı Kick kanalı bulur."""
+        if self.kick_api is None:
+            return None
+        if self._kick_genel_kanal is not None and time.monotonic() < self._kick_genel_kanal_bitis:
+            return self._kick_genel_kanal
+
+        gorulen: set[str] = set()
+        adaylar: list[dict] = []
+        for kampanya in self.kampanyalar:
+            if kampanya.platform != "kick" or kampanya.oyun_slug == "kick-odulleri":
+                continue
+            for ch in kampanya.izinli_kanallar:
+                login = str(ch.get("login") or "")
+                if login and login not in gorulen:
+                    gorulen.add(login)
+                    adaylar.append(ch)
+
+        en_iyi: Optional[KanalBilgisi] = None
+        denenen = 0
+        for ch in adaylar:
+            login = str(ch.get("login") or "")
+            if not login:
+                continue
+            canli = await self.kick_api.canli_kanal(login)
+            denenen += 1
+            if canli:
+                kanal = KanalBilgisi(
+                    kanal_id=str(canli.get("id") or ch.get("id") or ""),
+                    kanal_login=str(canli.get("slug") or login),
+                    kanal_adi=str(canli.get("name") or ch.get("name") or login),
+                    broadcast_id=str(canli.get("livestream_id") or ""),
+                    oyun_adi=str(canli.get("category") or "Kick"),
+                    oyun_id="",
+                    izleyici_sayisi=int(canli.get("viewer_count") or 0),
+                    platform="kick",
+                )
+                if self._kick_turkce_mi(canli):
+                    en_iyi = kanal
+                    break
+                if en_iyi is None:
+                    en_iyi = kanal
+            if denenen >= 100:
+                break
+
+        if en_iyi is not None:
+            self._kick_genel_kanal = en_iyi
+            self._kick_genel_kanal_bitis = time.monotonic() + 300
+        return en_iyi
+
     async def _kick_canli_kanal_bul(self, kampanya: KampanyaOzet) -> Optional[KanalBilgisi]:
         """Kick kampanyası için canlı bir kanal bulur."""
         if self.kick_api is None:
             return None
+        if kampanya.oyun_slug == "kick-odulleri":
+            return await self._kick_genel_kanal_bul()
 
         adaylar = list(kampanya.izinli_kanallar)
         if not adaylar and kampanya.kaynak_kanal_login:
@@ -1495,23 +1692,34 @@ class DropMiner:
             }]
 
         if adaylar:
+            en_iyi: Optional[KanalBilgisi] = None
+            denenen = 0
             for ch in adaylar:
                 login = str(ch.get("login") or "")
                 if not login:
                     continue
                 canli = await self.kick_api.canli_kanal(login)
-                if canli:
-                    return KanalBilgisi(
-                        kanal_id=str(canli.get("id") or ch.get("id") or ""),
-                        kanal_login=str(canli.get("slug") or login),
-                        kanal_adi=str(canli.get("name") or ch.get("name") or login),
-                        broadcast_id=str(canli.get("livestream_id") or ""),
-                        oyun_adi=str(canli.get("category") or kampanya.oyun_adi),
-                        oyun_id=kampanya.oyun_id,
-                        izleyici_sayisi=int(canli.get("viewer_count") or 0),
-                        platform="kick",
-                    )
-            return None
+                if not canli:
+                    continue
+                kanal = KanalBilgisi(
+                    kanal_id=str(canli.get("id") or ch.get("id") or ""),
+                    kanal_login=str(canli.get("slug") or login),
+                    kanal_adi=str(canli.get("name") or ch.get("name") or login),
+                    broadcast_id=str(canli.get("livestream_id") or ""),
+                    oyun_adi=str(canli.get("category") or kampanya.oyun_adi),
+                    oyun_id=kampanya.oyun_id,
+                    izleyici_sayisi=int(canli.get("viewer_count") or 0),
+                    platform="kick",
+                )
+                # Türkçe yayın yapan kanallar öncelikli
+                if self._kick_turkce_mi(canli):
+                    return kanal
+                if en_iyi is None:
+                    en_iyi = kanal
+                denenen += 1
+                if denenen >= 8:
+                    break
+            return en_iyi
 
         # Genel Kick drop: kategori altındaki canlı kanallardan birini seç
         slug = (kampanya.oyun_slug or kampanya.oyun_adi or "rust").strip().lower()
@@ -1643,7 +1851,7 @@ class DropMiner:
                         self._log("Drop seçimi değişti; yeni hedefe geçiliyor...")
                         break
                     if kanal.platform == "kick" and self.kick_api is not None:
-                        basarili = await self.kick_api.izleme_gonder(kanal.kanal_login)
+                        basarili = await self._kick_ws_baslat(kanal)
                     elif self.api is not None:
                         basarili = await self.api.izleme_gonder(
                             kanal_id=kanal.kanal_id,
@@ -1754,16 +1962,27 @@ class DropMiner:
 
                         if kampanya.platform == "kick" or self.aktif_drop.platform == "kick":
                             if self.kick_api is not None and not self.aktif_drop.talep_edildi:
-                                self._log(f"Kick drop talep ediliyor: {self.aktif_drop.drop_adi}")
-                                if await self.kick_api.drop_talep_et(
-                                    kampanya.kampanya_id,
-                                    self.aktif_drop.talep_id or self.aktif_drop.drop_id,
-                                ):
-                                    self.aktif_drop.talep_edildi = True
-                                    self.aktif_drop.talep_edilebilir = False
-                                    self._log(f"Kick drop başarıyla talep edildi: {self.aktif_drop.drop_adi}")
+                                if str(kampanya.kampanya_id).startswith("kick-gorev-"):
+                                    self._log(f"Kick sandık ödülü talep ediliyor: {self.aktif_drop.drop_adi}")
+                                    if await self.kick_api.challenge_talep_et(str(self.aktif_drop.talep_id or "")):
+                                        self.aktif_drop.talep_edildi = True
+                                        self.aktif_drop.talep_edilebilir = False
+                                        self._log(f"Kick sandık ödülü alındı: {self.aktif_drop.drop_adi}")
+                                    else:
+                                        hata = getattr(self.kick_api, "son_talep_hatasi", "")
+                                        ek = f" — {hata}" if hata else ""
+                                        self._log(f"Kick sandık ödülü alınamadı: {self.aktif_drop.drop_adi}{ek}")
                                 else:
-                                    self._log(f"Kick drop talep edilemedi: {self.aktif_drop.drop_adi}")
+                                    self._log(f"Kick drop talep ediliyor: {self.aktif_drop.drop_adi}")
+                                    if await self.kick_api.drop_talep_et(
+                                        kampanya.kampanya_id,
+                                        self.aktif_drop.talep_id or self.aktif_drop.drop_id,
+                                    ):
+                                        self.aktif_drop.talep_edildi = True
+                                        self.aktif_drop.talep_edilebilir = False
+                                        self._log(f"Kick drop başarıyla talep edildi: {self.aktif_drop.drop_adi}")
+                                    else:
+                                        self._log(f"Kick drop talep edilemedi: {self.aktif_drop.drop_adi}")
                         elif claim_id and self.api is not None and not self.aktif_drop.talep_edildi:
                             self._log(f"Drop talep ediliyor: {self.aktif_drop.drop_adi}")
                             sonuc = await self.api.drop_talep_et(claim_id)
@@ -1817,6 +2036,7 @@ class DropMiner:
                             self._log(f"Öncelikli streamer yayına girdi: {streamer_kanal.kanal_adi} ({streamer_kamp.kampanya_adi})")
                             break
 
+                self._kick_ws_durdur()
                 hata_sayaci = 0
                 bekleme_suresi = 2.0
 
@@ -1850,6 +2070,7 @@ class DropMiner:
 
     def durdur(self) -> None:
         """Mining döngüsünü durdurur."""
+        self._kick_ws_durdur()
         if not self._calisma_durumu:
             return
         self._calisma_durumu = False
