@@ -167,6 +167,7 @@ class DropMiner:
         self.kick_api = kick_api
         self.istek_araligi = max(1, istek_araligi)
         self.otomatik_talep = otomatik_talep
+        self.hedef_platform = "hepsi"
         self._calisma_durumu = False
         self._gorev: Optional[asyncio.Task[None]] = None
         self._log_cb = log_callback
@@ -191,6 +192,7 @@ class DropMiner:
         self._dashboard_bos_loglandi = False
         self._son_alinan_sayi = -1
         self._son_facepunch_sayi = -1
+        self._son_sandik_sayisi: Optional[int] = None
         self._cache_dosyasi = uygulama_klasoru() / "kampanya_cache.json"
         self._cache_yukle()
         # Kategori filtresi (oyun slug/ad, kucuk harf). Bos ise tum kategoriler.
@@ -356,12 +358,16 @@ class DropMiner:
                 continue
 
             oyun_adi = ham.get("game") or "Kick"
+            oyun_slug = str(ham.get("game_slug") or "").strip().lower()
+            rust_mu = "rust" in oyun_adi.lower()
+            if rust_mu and not oyun_slug:
+                oyun_slug = "rust"
             ozet = KampanyaOzet(
                 kampanya_id=kampanya_id,
                 kampanya_adi=str(ham.get("name") or "Kick Campaign"),
                 oyun_adi=oyun_adi,
-                oyun_slug="rust" if "rust" in oyun_adi.lower() else "",
-                oyun_id="263490" if "rust" in oyun_adi.lower() else "",
+                oyun_slug=oyun_slug,
+                oyun_id="263490" if rust_mu else "",
                 baslangic=str(ham.get("start_at") or ""),
                 bitis=bitis,
                 hesap_bagli=True,
@@ -809,6 +815,8 @@ class DropMiner:
 
         # Kick kampanyaları (Kick hesabı bağlıysa)
         await self._kick_kampanyalari_ekle(sonuclar, bilinen_ids, eski_hafiza)
+        if self.kick_api is not None and not sessiz:
+            await self._kick_sandik_kontrol()
 
         # Canli kanal taraması ile yeni streamer droplarini kesfet
         # Kanal taraması pahalı: sessiz (otomatik) yenilemelerde en fazla 5 dk'da bir yapılır.
@@ -964,6 +972,23 @@ class DropMiner:
                 await self._kick_ilerleme_guncelle()
         except Exception as e:
             logger.debug(f"Hızlı envanter güncelleme hatası: {e}")
+
+    async def _kick_sandik_kontrol(self) -> None:
+        """Açılmamış Kick sandığı sayısı artınca loglar."""
+        if self.kick_api is None:
+            return
+        try:
+            sandiklar = await self.kick_api.kutulu_odulleri_getir()
+        except Exception as e:  # noqa: BLE001
+            logger.debug(f"Kick sandik kontrolu hatasi: {e}")
+            return
+        sayi = len(sandiklar)
+        onceki = self._son_sandik_sayisi
+        self._son_sandik_sayisi = sayi
+        if onceki is not None and sayi > onceki:
+            self._log(
+                f"Kick'te {sayi} açılmamış sandık var. 'Sandık & Ödüller' penceresinden açabilirsin."
+            )
 
     async def _kick_ilerleme_guncelle(self) -> None:
         """Kick drop ilerlemelerini /drops/progress'ten çekip yerel droplara işler."""
@@ -1489,7 +1514,7 @@ class DropMiner:
             return None
 
         # Genel Kick drop: kategori altındaki canlı kanallardan birini seç
-        slug = (kampanya.oyun_adi or "rust").strip().lower()
+        slug = (kampanya.oyun_slug or kampanya.oyun_adi or "rust").strip().lower()
         for canli in await self.kick_api.kategori_canli_kanallari(slug):
             return KanalBilgisi(
                 kanal_id=str(canli.get("id") or ""),
@@ -1571,7 +1596,9 @@ class DropMiner:
 
                 aktif_kampanyalar = [
                     k for k in self.kampanyalar
-                    if self.kategori_uygun(k) and self.hedef_drop_al(k) is not None
+                    if self.kategori_uygun(k)
+                    and self.hedef_platform in ("hepsi", k.platform)
+                    and self.hedef_drop_al(k) is not None
                 ]
 
                 if not aktif_kampanyalar:
@@ -1641,12 +1668,13 @@ class DropMiner:
                         bekleme_kalan -= 1.0
                         dongu_saniye += 1
 
-                        # Her 10 saniyede bir hızlı kontrol yaparak Twitch dakika artışını gecikmesiz algıla
+                        # Her 10 saniyede bir hızlı kontrol yaparak dakika artışını gecikmesiz algıla
                         if dongu_saniye % 10 == 0:
                             await self.hizli_envanter_guncelle()
                             guncel_drop = self.drop_bul(self.aktif_drop.drop_id)
                             if guncel_drop and guncel_drop.mevcut_dakika > son_sunucu_dk:
-                                self._log(f"Twitch ilerleme onayladı: {guncel_drop.drop_adi} ({guncel_drop.mevcut_dakika}/{guncel_drop.gereken_dakika} dk)")
+                                platform_adi = "Kick" if kanal.platform == "kick" else "Twitch"
+                                self._log(f"{platform_adi} ilerleme onayladı: {guncel_drop.drop_adi} ({guncel_drop.mevcut_dakika}/{guncel_drop.gereken_dakika} dk)")
                                 son_sunucu_dk = guncel_drop.mevcut_dakika
                                 son_artis = time.monotonic()
                                 self.aktif_drop = guncel_drop
@@ -1673,7 +1701,8 @@ class DropMiner:
                     guncel_drop = self.drop_bul(self.aktif_drop.drop_id)
                     if guncel_drop:
                         if guncel_drop.mevcut_dakika > son_sunucu_dk:
-                            self._log(f"Twitch ilerleme onayladı: {guncel_drop.drop_adi} ({guncel_drop.mevcut_dakika}/{guncel_drop.gereken_dakika} dk)")
+                            platform_adi = "Kick" if kanal.platform == "kick" else "Twitch"
+                            self._log(f"{platform_adi} ilerleme onayladı: {guncel_drop.drop_adi} ({guncel_drop.mevcut_dakika}/{guncel_drop.gereken_dakika} dk)")
                             son_sunucu_dk = guncel_drop.mevcut_dakika
                             son_artis = time.monotonic()
                             self.aktif_drop = guncel_drop
@@ -1688,15 +1717,17 @@ class DropMiner:
                     if self._kampanya_cb:
                         self._kampanya_cb(self.kampanyalar)
 
-                    # Twitch'in gerçekten saydığı dakikayı kontrol et
+                    # Platformun gerçekten saydığı dakikayı kontrol et
                     if time.monotonic() - son_artis > 240:
+                        platform_adi = "Kick" if kanal.platform == "kick" else "Twitch"
                         if not kampanya.streamer_drop:
                             self.kara_liste[kanal.kanal_login.lower()] = time.monotonic() + 1800
-                            self._log(f"{kanal.kanal_adi} kanalında 4 dakikadır Twitch ilerleme saymıyor. Başka bir kanal deneniyor...")
+                            self._log(f"{kanal.kanal_adi} kanalında 4 dakikadır {platform_adi} ilerleme saymıyor. Başka bir kanal deneniyor...")
                             break
                         if time.monotonic() - son_uyari > 300:
                             son_uyari = time.monotonic()
-                            self._log(f"{kanal.kanal_adi} izleniyor ancak Twitch drop ilerlemesi saymadı. Hesabın oyuna bağlı mı (twitch.facepunch.com) kontrol et.")
+                            baglanti = "kick.facepunch.com" if kanal.platform == "kick" else "twitch.facepunch.com"
+                            self._log(f"{kanal.kanal_adi} izleniyor ancak {platform_adi} drop ilerlemesi saymadı. Hesabın oyuna bağlı mı ({baglanti}) kontrol et.")
 
                     mevcut_aktif = self.aktif_drop.mevcut_dakika
                     gereken = self.aktif_drop.gereken_dakika

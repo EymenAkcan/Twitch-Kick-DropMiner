@@ -23,6 +23,7 @@ from api import USER_AGENT, vds_uyumlu_ssl_context
 logger = logging.getLogger("DropMiner.kick")
 
 KICK_BASE = "https://web.kick.com/api/v1"
+KICK_BASE_V2 = "https://web.kick.com/api/v2"
 KICK_CHANNEL_URL = "https://kick.com/api/v2/channels/{slug}"
 
 
@@ -112,12 +113,16 @@ class KickAPI:
         if isinstance(veri, list):
             return [x for x in veri if isinstance(x, dict)]
         if isinstance(veri, dict):
-            for anahtar in ("data", "campaigns", "rewards", "items"):
+            for anahtar in ("data", "campaigns", "rewards", "challenges", "items"):
                 deger = veri.get(anahtar)
                 if isinstance(deger, list):
                     return [x for x in deger if isinstance(x, dict)]
                 if isinstance(deger, dict):
-                    return [deger]
+                    ic = KickAPI._liste_al(deger)
+                    if ic:
+                        return ic
+            if "id" in veri or "name" in veri:
+                return [veri]
         return []
 
     @staticmethod
@@ -160,8 +165,10 @@ class KickAPI:
         except (TypeError, ValueError):
             ilerleme = 0
         oyun = ham.get("game") or ham.get("category")
+        oyun_slug = ""
         if isinstance(oyun, dict):
-            oyun = oyun.get("name") or oyun.get("slug") or ""
+            oyun_slug = str(oyun.get("slug") or "")
+            oyun = oyun.get("name") or oyun_slug or ""
         return {
             "id": kampanya_id,
             "name": ham.get("name") or "Kick Campaign",
@@ -172,6 +179,7 @@ class KickAPI:
             "rewards": rewards,
             "channels": kanallar,
             "game": str(oyun or ""),
+            "game_slug": oyun_slug,
         }
 
     async def kampanyalari_getir(self) -> list[dict]:
@@ -240,6 +248,70 @@ class KickAPI:
             detay += " — Kick hesabını oyun hesabına bağla (kick.facepunch.com)."
         self.son_talep_hatasi = detay or f"HTTP {durum}"
         logger.warning(f"Kick drop talebi basarisiz (HTTP {durum}): {veri}")
+        return False
+
+    # ------------------------------------------------------- oduller / sandiklar
+    @staticmethod
+    def _hata_detayi(veri: Any) -> str:
+        if not isinstance(veri, dict):
+            return ""
+        veri_d = veri.get("data") if isinstance(veri.get("data"), dict) else {}
+        return str(
+            veri_d.get("details") or veri_d.get("error") or veri_d.get("message")
+            or veri.get("message") or ""
+        ).strip()
+
+    async def odulleri_getir(self) -> list[dict]:
+        """Hesapta kazanılmış (açılmış) Kick ödüllerini döndürür."""
+        durum, veri = await self._istek("GET", f"{KICK_BASE_V2}/rewards")
+        if durum != 200:
+            logger.warning(f"Kick odulleri alinamadi (HTTP {durum})")
+            return []
+        return self._liste_al(veri)
+
+    async def kutulu_odulleri_getir(self) -> list[dict]:
+        """Henüz açılmamış (kutulu) Kick sandık ödüllerini döndürür."""
+        durum, veri = await self._istek("GET", f"{KICK_BASE}/rewards/boxed")
+        if durum != 200:
+            logger.warning(f"Kick kutulu odulleri alinamadi (HTTP {durum})")
+            return []
+        return self._liste_al(veri)
+
+    async def sandiklari_ac(self, odul_idleri: list[str]) -> bool:
+        """Kutulu sandıkları açar (mark-unboxed)."""
+        self.son_talep_hatasi = ""
+        if not odul_idleri:
+            return False
+        durum, veri = await self._istek(
+            "POST", f"{KICK_BASE}/rewards/mark-unboxed",
+            json_veri={"ids": odul_idleri},
+        )
+        if durum in (200, 201, 204):
+            return True
+        self.son_talep_hatasi = self._hata_detayi(veri) or f"HTTP {durum}"
+        logger.warning(f"Kick sandik acma basarisiz (HTTP {durum}): {veri}")
+        return False
+
+    async def challenge_getir(self) -> list[dict]:
+        """Günlük ödül / seri gibi Kick görevlerini döndürür."""
+        durum, veri = await self._istek("GET", f"{KICK_BASE}/gamification/challenges")
+        if durum != 200:
+            logger.warning(f"Kick gorevleri alinamadi (HTTP {durum})")
+            return []
+        return self._liste_al(veri)
+
+    async def challenge_talep_et(self, challenge_id: str) -> bool:
+        """Tamamlanmış bir Kick görevinin (ör. günlük sandık) ödülünü talep eder."""
+        self.son_talep_hatasi = ""
+        if not challenge_id:
+            return False
+        durum, veri = await self._istek(
+            "POST", f"{KICK_BASE}/gamification/challenges/{challenge_id}/claim"
+        )
+        if durum in (200, 201, 204):
+            return True
+        self.son_talep_hatasi = self._hata_detayi(veri) or f"HTTP {durum}"
+        logger.warning(f"Kick gorev talebi basarisiz (HTTP {durum}): {veri}")
         return False
 
     # ------------------------------------------------------------------ kanal
