@@ -1580,6 +1580,7 @@ class DropMinerGUI:
                         self.giris_durumu.configure(
                             text=t("bagli"), foreground="green"
                         )
+                        self.dogrula_btn.configure(state="normal")
                         self._baslat_dugmeleri_guncelle()
                         self.yenile_btn.configure(state="normal")
                         self.aktif_btn.configure(state="normal")
