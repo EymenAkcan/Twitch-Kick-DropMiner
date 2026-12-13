@@ -897,12 +897,14 @@ class DropMinerGUI:
         self.ilerleme_etiketi = self._platform_yuzde["twitch"]
 
     def _kontrol_paneli_olustur(self, parent: ttk.Frame) -> None:
-        """Platforma özel ve genel denetim düğmelerini tek sırada oluşturur."""
+        """Platforma özel ve genel denetim düğmelerini iki sırada oluşturur."""
         cerceve = ttk.Frame(parent)
         cerceve.pack(fill=tk.X, pady=(0, 5))
 
         satir = ttk.Frame(cerceve)
         satir.pack(fill=tk.X)
+        satir2 = ttk.Frame(cerceve)
+        satir2.pack(fill=tk.X, pady=(4, 0))
 
         # --- İzleme: platform başına ayrı başlat ---
         izleme = ttk.LabelFrame(satir, text=t("ayarlar_izleme"), padding=(6, 4))
@@ -941,22 +943,22 @@ class DropMinerGUI:
         )
         self.aktif_btn.pack(side=tk.LEFT, padx=(0, 4))
 
-        self.talep_btn = ttk.Button(
-            genel, text=t("drops_talep"), command=self._droplari_talep_et, state="disabled"
-        )
-        self.talep_btn.pack(side=tk.LEFT)
-
-        # --- Twitch işlemleri ---
-        twitch = ttk.LabelFrame(satir, text="Twitch", padding=(6, 4))
+        # --- Twitch işlemleri (ikinci sıra) ---
+        twitch = ttk.LabelFrame(satir2, text="Twitch", padding=(6, 4))
         twitch.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 6))
-        self.twitch_envanter_btn = ttk.Button(
-            twitch, text=t("envanter"), style="Twitch.TButton",
+        self.twitch_drop_btn = ttk.Button(
+            twitch, text=t("drop_sayfasi"), style="Twitch.TButton",
             command=self._twitch_envanteri_ac
         )
-        self.twitch_envanter_btn.pack(side=tk.LEFT)
+        self.twitch_drop_btn.pack(side=tk.LEFT, padx=(0, 4))
+        self.twitch_talep_btn = ttk.Button(
+            twitch, text=t("drops_talep"), style="Twitch.TButton",
+            command=lambda: self._facepunch_talep_ac("twitch")
+        )
+        self.twitch_talep_btn.pack(side=tk.LEFT)
 
-        # --- Kick işlemleri ---
-        kick = ttk.LabelFrame(satir, text="Kick", padding=(6, 4))
+        # --- Kick işlemleri (ikinci sıra) ---
+        kick = ttk.LabelFrame(satir2, text="Kick", padding=(6, 4))
         kick.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 6))
         self.kick_odul_btn = ttk.Button(
             kick, text=t("kick_sandik_oduller"), style="Kick.TButton",
@@ -964,13 +966,18 @@ class DropMinerGUI:
         )
         self.kick_odul_btn.pack(side=tk.LEFT, padx=(0, 4))
         self.kick_drop_btn = ttk.Button(
-            kick, text=t("kick_drop_sayfasi"), style="Kick.TButton",
+            kick, text=t("drop_sayfasi"), style="Kick.TButton",
             command=self._kick_drop_sayfasini_ac
         )
-        self.kick_drop_btn.pack(side=tk.LEFT)
+        self.kick_drop_btn.pack(side=tk.LEFT, padx=(0, 4))
+        self.kick_talep_btn = ttk.Button(
+            kick, text=t("drops_talep"), style="Kick.TButton",
+            command=lambda: self._facepunch_talep_ac("kick")
+        )
+        self.kick_talep_btn.pack(side=tk.LEFT)
 
         # --- İstek aralığı / otomatik başlat ---
-        ayar = ttk.LabelFrame(satir, text=t("ayarlar"), padding=(6, 4))
+        ayar = ttk.LabelFrame(satir2, text=t("ayarlar"), padding=(6, 4))
         ayar.pack(side=tk.LEFT, fill=tk.Y)
         ttk.Label(ayar, text=t("istek_araligi")).pack(side=tk.LEFT, padx=(0, 5))
         self.aralik_var = tk.StringVar(value=str(self.ayarlar.istek_araligi_saniye))
@@ -1225,7 +1232,7 @@ class DropMinerGUI:
                 self._platform_yuzde[platform].configure(text="%0")
         for btn in (
             self.baslat_btn, self.kick_baslat_btn, self.durdur_btn,
-            self.yenile_btn, self.aktif_btn, self.talep_btn,
+            self.yenile_btn, self.aktif_btn,
         ):
             btn.configure(state="disabled")
         self._calisma_durumu_goster(False)
@@ -1273,7 +1280,6 @@ class DropMinerGUI:
                     self._baslat_dugmeleri_guncelle()
                     self.yenile_btn.configure(state="normal")
                     self.aktif_btn.configure(state="normal")
-                    self.talep_btn.configure(state="normal")
                     self._hesap_uyarisini_guncelle()
                 self._gui_kuyruk.put(_basari)
                 self._log_yaz(t("kick_giris_basarili"))
@@ -1648,7 +1654,6 @@ class DropMinerGUI:
                         self._baslat_dugmeleri_guncelle()
                         self.yenile_btn.configure(state="normal")
                         self.aktif_btn.configure(state="normal")
-                        self.talep_btn.configure(state="normal")
                         self._hesap_uyarisini_guncelle()
                     self._gui_kuyruk.put(_basari)
                     self._log_yaz(t("giris_basarili_log", id=api.kullanici_id))
@@ -1726,6 +1731,23 @@ class DropMinerGUI:
             return
         webbrowser.open("https://www.twitch.tv/drops/inventory")
         self._log_yaz(t("envanter_acildi"))
+
+    def _facepunch_talep_ac(self, platform: str) -> None:
+        """Facepunch hesap bağlama / drop talep sayfasını açar."""
+        if platform == "kick":
+            if self.kick_api is None:
+                messagebox.showwarning(t("uyari"), t("kick_token_gerekli"))
+                self.kick_token_girdi.focus_set()
+                return
+            webbrowser.open("https://kick.facepunch.com/connect#account")
+            self._log_yaz(t("kick_talep_sayfasi_acildi"))
+            return
+        if self.api is None:
+            messagebox.showwarning(t("uyari"), t("token_gerekli"))
+            self.token_girdi.focus_set()
+            return
+        webbrowser.open("https://twitch.facepunch.com/connect#account")
+        self._log_yaz(t("twitch_talep_sayfasi_acildi"))
 
     def _kick_drop_sayfasini_ac(self) -> None:
         """Kick drop kampanyaları sayfasını açar."""
@@ -2046,30 +2068,6 @@ class DropMinerGUI:
 
         asyncio.run_coroutine_threadsafe(_yenile(), self._async_loop)
 
-    def _droplari_talep_et(self) -> None:
-        """Hazır olan tüm dropları manuel olarak talep eder ve Twitch envanter sayfasını açar."""
-        minerler = self._minerler()
-        if not minerler or self._async_loop is None:
-            messagebox.showwarning(t("uyari"), t("token_gerekli"))
-            self._ayarlar_penceresi()
-            return
-        if self.api is not None:
-            webbrowser.open("https://www.twitch.tv/drops/inventory")
-            self._log_yaz(t("envanter_acildi"))
-        if self.kick_api is not None:
-            self._log_yaz(t("kick_talep_baslatildi"))
-
-        async def _talep() -> None:
-            try:
-                for miner in minerler:
-                    await miner.tum_droplari_talep_et(zorla_log=True)
-                for miner in minerler:
-                    await miner.kampanyalari_yukle(sessiz=True)
-            except Exception as e:
-                self._log_yaz(t("drop_talep_hatasi", hata=e))
-
-        asyncio.run_coroutine_threadsafe(_talep(), self._async_loop)
-
     def _calisma_durumu_goster(self, calisiyor: bool) -> None:
         """Üst çubuktaki çalışma durumu göstergesini günceller."""
         if not hasattr(self, "calisma_etiketi"):
@@ -2311,7 +2309,6 @@ class DropMinerGUI:
         if self.api is not None or self.kick_api is not None:
             self.yenile_btn.configure(state="normal")
             self.aktif_btn.configure(state="normal")
-            self.talep_btn.configure(state="normal")
         if self.api is None and self.kick_api is None:
             self._tabloyu_bosalt(t("token_gerekli_tablo"))
         elif self._son_kampanyalar:

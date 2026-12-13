@@ -7,7 +7,7 @@ _aktif_dil: str = "tr"
 METINLER: dict[str, dict[str, str]] = {
     "tr": {
         # Genel
-        "uygulama_baslik": "TKdropminer v0.3",
+        "uygulama_baslik": "TKdropminer v1.0.0",
         "tamam": "Tamam",
         "iptal": "İptal",
         "kaydet": "Kaydet",
@@ -53,12 +53,12 @@ METINLER: dict[str, dict[str, str]] = {
         "talep_rehberi_mesaj": (
             "Droplar %100 olunca otomatik talep denenir; Twitch bot koruması engellerse tek tık gerekir.\n\n"
             "TWITCH (Rust dahil):\n"
-            "1) https://twitch.facepunch.com adresine gir; Steam ve Twitch hesabını bağla.\n"
-            "2) https://www.twitch.tv/drops/inventory sayfasını aç.\n"
+            "1) https://twitch.facepunch.com/connect#account adresine gir; Steam ve Twitch hesabını bağla.\n"
+            "2) Twitch bölümündeki 'Drop Sayfası' düğmesiyle envanteri aç.\n"
             "3) 'Talep Et' düğmesine bas; ödül birkaç dakika içinde Steam envanterine düşer.\n\n"
             "KICK:\n"
-            "1) https://kick.facepunch.com adresine gir; Steam ve Kick hesabını bağla.\n"
-            "2) kick.com/drops sayfasını veya ilgili kampanyayı aç.\n"
+            "1) https://kick.facepunch.com/connect#account adresine gir; Steam ve Kick hesabını bağla.\n"
+            "2) Kick bölümündeki 'Drop Sayfası' düğmesiyle kampanyaları aç.\n"
             "3) 'Claim / Talep Et' düğmesine bas.\n\n"
             "FACE PUNCH HESABI:\n"
             "- Rust ödülleri Steam'e gider; Facepunch hesabında Steam bağlantısı zorunludur.\n"
@@ -75,6 +75,9 @@ METINLER: dict[str, dict[str, str]] = {
         "kick_baslat": "Kick Başlat",
         "izleme_basladi": "{platform} izlemesi başlatıldı.",
         "envanter": "Envanter",
+        "drop_sayfasi": "Drop Sayfası",
+        "twitch_talep_sayfasi_acildi": "Twitch talep sayfası açıldı: https://twitch.facepunch.com/connect#account",
+        "kick_talep_sayfasi_acildi": "Kick talep sayfası açıldı: https://kick.facepunch.com/connect#account",
         "kick_sandik_oduller": "Sandık & Ödüller",
         "kick_drop_sayfasi": "Drop Sayfası",
         "kick_drop_sayfasi_acildi": "Kick drop sayfası açıldı: https://kick.com/drops/campaigns",
@@ -260,7 +263,7 @@ METINLER: dict[str, dict[str, str]] = {
     },
     "en": {
         # General
-        "uygulama_baslik": "TKdropminer v0.3",
+        "uygulama_baslik": "TKdropminer v1.0.0",
         "tamam": "OK",
         "iptal": "Cancel",
         "kaydet": "Save",
@@ -306,12 +309,12 @@ METINLER: dict[str, dict[str, str]] = {
         "talep_rehberi_mesaj": (
             "The app tries to claim automatically at 100%; if Twitch bot protection blocks it, one click is needed.\n\n"
             "TWITCH (including Rust):\n"
-            "1) Open https://twitch.facepunch.com and link your Steam and Twitch accounts.\n"
-            "2) Open https://www.twitch.tv/drops/inventory.\n"
+            "1) Open https://twitch.facepunch.com/connect#account and link your Steam and Twitch accounts.\n"
+            "2) Use the 'Drops Page' button in the Twitch section to open the inventory.\n"
             "3) Click 'Claim'; the reward lands in your Steam inventory within minutes.\n\n"
             "KICK:\n"
-            "1) Open https://kick.facepunch.com and link your Steam and Kick accounts.\n"
-            "2) Open kick.com/drops or the relevant campaign page.\n"
+            "1) Open https://kick.facepunch.com/connect#account and link your Steam and Kick accounts.\n"
+            "2) Use the 'Drops Page' button in the Kick section to open the campaigns.\n"
             "3) Click 'Claim'.\n\n"
             "FACE PUNCH ACCOUNT:\n"
             "- Rust rewards go to Steam; a Steam link on your Facepunch account is required.\n"
@@ -328,6 +331,9 @@ METINLER: dict[str, dict[str, str]] = {
         "kick_baslat": "Start Kick",
         "izleme_basladi": "{platform} watching started.",
         "envanter": "Inventory",
+        "drop_sayfasi": "Drops Page",
+        "twitch_talep_sayfasi_acildi": "Twitch claim page opened: https://twitch.facepunch.com/connect#account",
+        "kick_talep_sayfasi_acildi": "Kick claim page opened: https://kick.facepunch.com/connect#account",
         "kick_sandik_oduller": "Chests & Rewards",
         "kick_drop_sayfasi": "Drops Page",
         "kick_drop_sayfasi_acildi": "Kick drops page opened: https://kick.com/drops/campaigns",

@@ -13,7 +13,7 @@ Twitch ve Kick üzerinde Rust drop'larını otomatik izleyen masaüstü uygulama
 - Twitch ve Kick için ayrı **Başlat** düğmeleri; iki platform aynı anda çalışabilir
 - Platformlar renkleriyle ayrılır: Twitch mor, Kick yeşil; ayrı ilerleme çubukları ve durum satırları
 - Vurgu rengi Ayarlar'dan seçilebilir: mavi, mor, yeşil, turuncu, kırmızı
-- Twitch ve Kick işlemleri ayrı gruplarda: Twitch envanteri, Kick sandık/ödül penceresi ve Kick drop sayfası kısayolu
+- Twitch ve Kick işlemleri ayrı gruplarda: Twitch'te **Drop Sayfası** ve **Dropları Talep Et** (Facepunch hesap bağlama), Kick'te sandık/ödül penceresi, **Drop Sayfası** ve **Dropları Talep Et**
 - **Kick Sandık & Ödüller**: günlük sandık görevleri, açılmamış sandıklar ve hesaba geçmiş ödüller görüntülenir; görev ödülü talep edilebilir ve sandıklar açılabilir
 - Kick sandık görevleri drop kampanyaları listesinde **Kick** olarak görünür; ilerleme Kick API'sinden gelir ve alınmış görevler listeden kaldırılır
 - Kick izlenirken Türkçe yayın yapan kanallar tercih edilir (kanal dili/etiketleri `tr`, `türkçe`, `turkish` ise öne alınır)
@@ -22,7 +22,7 @@ Twitch ve Kick üzerinde Rust drop'larını otomatik izleyen masaüstü uygulama
 - Drop seçim listesinden izlenecek drop'u elle seçme ("Seçileni İzle") veya otomatik seçime dönme
 - **Aktif Drop Bul**: canlı kanalları ve seçili kategorileri tarayarak yeni/aktif drop kampanyalarını bulur
 - Gerçek drop ilerlemesi (Twitch envanteri + Kick `/drops/progress`), sahte yüzde yok
-- Twitch'te HLS akışını izleyerek dakika ilerletme; %100 olan droplar "Dropları Talep Et" ile elle talep edilir
+- Twitch'te HLS akışını izleyerek dakika ilerletme; %100 olan droplar Twitch bölümündeki **Dropları Talep Et** (twitch.facepunch.com/connect#account) ve envanter sayfasından elle talep edilir
 - Kick izleme süresi arka planda viewer WebSocket oturumu ile Kick'e bildirilir; sandık ve drop ilerlemesi sunucudan doğrulanır
 - Twitch bot koruması (integrity) talebi engellerse envanter sayfası açılır ve drop tek tıkla alınabilir
 - Kick'te talep reddedilirse nedeni logda gösterilir; örneğin Rust ödülleri için Kick hesabının `kick.facepunch.com` üzerinden oyun hesabına bağlı olması gerekir
@@ -73,7 +73,7 @@ docs\       Ekran görüntüleri
 
 ## English
 
-TKdropminer is a desktop tool that automatically watches Rust Twitch/Kick drops. It supports both platforms with separate start buttons, shows real server-side progress, and helps you claim completed drops. The drop list can be filtered by platform (All / Twitch / Kick) and by game category (Rust is selected by default, other categories can be added with Ctrl). "Find Active Drops" scans live channels and selected categories for new campaigns, and a "Claim Guide" button walks through linking Twitch/Kick/Facepunch accounts and claiming rewards. Kick account chests and challenge rewards are handled in the "Chests & Rewards" window, which lists daily chest challenges, unopened chests and earned rewards and lets you claim or open them. Unclaimed Kick challenges also appear in the Kick section of the campaign list with live progress; claimed ones are hidden. When watching Kick, channels broadcasting in Turkish are preferred based on language/tags, and watch time is reported in the background through Kick's viewer WebSocket session. Tokens are entered on the account rows of the main screen; if no token is present the tables stay hidden. Because Twitch's bot protection may block automatic claiming, the app opens the inventory page and a single manual click claims the drop. Interface is available in Turkish and English. When closed, it keeps running in the Windows system tray; click the tray icon to reopen the window.
+TKdropminer is a desktop tool that automatically watches Rust Twitch/Kick drops. It supports both platforms with separate start buttons, shows real server-side progress, and helps you claim completed drops. The drop list can be filtered by platform (All / Twitch / Kick) and by game category (Rust is selected by default, other categories can be added with Ctrl). "Find Active Drops" scans live channels and selected categories for new campaigns, and a "Claim Guide" button walks through linking Twitch/Kick/Facepunch accounts and claiming rewards. Each platform group has its own "Drops Page" button (Twitch inventory / Kick campaigns) and a "Claim Drops" button that opens the Facepunch account linking page (twitch.facepunch.com or kick.facepunch.com, #account). Kick account chests and challenge rewards are handled in the "Chests & Rewards" window, which lists daily chest challenges, unopened chests and earned rewards and lets you claim or open them. Unclaimed Kick challenges also appear in the Kick section of the campaign list with live progress; claimed ones are hidden. When watching Kick, channels broadcasting in Turkish are preferred based on language/tags, and watch time is reported in the background through Kick's viewer WebSocket session. Tokens are entered on the account rows of the main screen; if no token is present the tables stay hidden. Because Twitch's bot protection may block automatic claiming, the app opens the inventory page and a single manual click claims the drop. Interface is available in Turkish and English. When closed, it keeps running in the Windows system tray; click the tray icon to reopen the window.
 
 ## Release notes
 
