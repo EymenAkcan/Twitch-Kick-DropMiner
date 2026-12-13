@@ -1107,6 +1107,8 @@ class DropMinerGUI:
             ("kick", self._kick_kampanyalar),
         ):
             for kamp in kampanyalar:
+                if kamp.platform != sahip:
+                    continue
                 eski = birlesik.get(kamp.kampanya_id)
                 if eski is None:
                     birlesik[kamp.kampanya_id] = kamp

@@ -457,9 +457,9 @@ class DropMiner:
 
         # Kick görevleri / sandık ilerlemeleri (alınmış olanlar gösterilmez)
         if time.monotonic() - self._son_gorev_zamani > 20:
-            self._son_gorev_zamani = time.monotonic()
             try:
                 self._son_gorevler = await self.kick_api.challenge_getir()
+                self._son_gorev_zamani = time.monotonic()
             except Exception as e:  # noqa: BLE001
                 logger.debug(f"Kick gorevleri alinamadi: {e}")
 
@@ -521,16 +521,49 @@ class DropMiner:
             except Exception as e:
                 self._log(f"Önbellek yükleme hatası: {e}")
 
+    @staticmethod
+    def _cache_platform_tahmin(k: dict) -> str:
+        """Önbellek kaydının platformunu döndürür (eski kayıtlarda id/slug'dan çıkarır)."""
+        plat = k.get("platform")
+        if plat in ("twitch", "kick"):
+            return plat
+        kid = str(k.get("kampanya_id") or "")
+        if (
+            kid.startswith("kick-gorev-")
+            or k.get("oyun_slug") == "kick-odulleri"
+            or (not k.get("oyun_id") and bool(re.match(r"^01[A-Z0-9]{24}$", kid)))
+        ):
+            return "kick"
+        return "twitch"
+
     def _cache_kaydet(self) -> None:
         """Mevcut kampanyaları yerel önbelleğe kaydeder."""
         try:
+            mevcut_cache = self._cache_veri_okuma()
+            diger_kampanyalar: list[dict] = []
+            if self.hedef_platform in ("twitch", "kick"):
+                for ek in mevcut_cache.get("kampanyalar", []):
+                    if isinstance(ek, dict) and self._cache_platform_tahmin(ek) != self.hedef_platform:
+                        if "platform" not in ek:
+                            ek = dict(ek)
+                            ek["platform"] = self._cache_platform_tahmin(ek)
+                        diger_kampanyalar.append(ek)
+
+            kendi_kampanyalar = [
+                k for k in self.kampanyalar
+                if self.hedef_platform == "hepsi" or k.platform == self.hedef_platform
+            ]
             cache_veri = {
-                "kesif_ids": list(self.bildirilen_kesif_ids),
-                "alinan_benefit_idleri": sorted(self.alinan_benefit_idleri),
-                "alinan_isimler": sorted(self.alinan_isimler),
+                "kesif_ids": sorted(set(mevcut_cache.get("kesif_ids", [])) | self.bildirilen_kesif_ids),
+                "alinan_benefit_idleri": sorted(
+                    set(mevcut_cache.get("alinan_benefit_idleri", [])) | self.alinan_benefit_idleri
+                ),
+                "alinan_isimler": sorted(
+                    set(mevcut_cache.get("alinan_isimler", [])) | self.alinan_isimler
+                ),
                 "manuel_alinanlar": sorted(self.manuel_alinanlar),
                 "tur_override": self.tur_override,
-                "kampanyalar": [
+                "kampanyalar": diger_kampanyalar + [
                     {
                         "kampanya_id": k.kampanya_id,
                         "kampanya_adi": k.kampanya_adi,
@@ -545,6 +578,7 @@ class DropMiner:
                         "kaynak_kanal_login": k.kaynak_kanal_login,
                         "kaynak_kanal_adi": k.kaynak_kanal_adi,
                         "izinli_kanallar": k.izinli_kanallar,
+                        "platform": k.platform,
                         "droplar": [
                             {
                                 "drop_id": d.drop_id,
@@ -558,11 +592,12 @@ class DropMiner:
                                 "talep_edildi": d.talep_edildi,
                                 "izlenen_saniye": d.izlenen_saniye,
                                 "benefit_idleri": d.benefit_idleri,
+                                "platform": d.platform,
                             }
                             for d in k.droplar
                         ],
                     }
-                    for k in self.kampanyalar
+                    for k in kendi_kampanyalar
                 ],
             }
             with open(self._cache_dosyasi, "w", encoding="utf-8") as f:
@@ -574,6 +609,7 @@ class DropMiner:
         """Önbellek verisinden KampanyaOzet nesneleri oluşturur."""
         sonuclar = []
         for k in cache_kampanyalar:
+            plat = self._cache_platform_tahmin(k)
             ozet = KampanyaOzet(
                 kampanya_id=k["kampanya_id"],
                 kampanya_adi=k["kampanya_adi"],
@@ -588,6 +624,7 @@ class DropMiner:
                 kaynak_kanal_login=k["kaynak_kanal_login"],
                 kaynak_kanal_adi=k["kaynak_kanal_adi"],
                 izinli_kanallar=k["izinli_kanallar"],
+                platform=plat,
             )
             for d in k["droplar"]:
                 drop = DropBilgisi(
@@ -600,6 +637,7 @@ class DropMiner:
                     talep_edilebilir=d["talep_edilebilir"],
                     talep_id=d["talep_id"],
                     talep_edildi=d["talep_edildi"],
+                    platform=d.get("platform") or plat,
                 )
                 drop.izlenen_saniye = d.get("izlenen_saniye", 0)
                 drop.benefit_idleri = d.get("benefit_idleri", [])
@@ -704,10 +742,12 @@ class DropMiner:
         if not sessiz:
             self._log("Kampanyalar yükleniyor...")
 
-        # Önbellekten kampanyaları yükle
+        # Önbellekten kampanyaları yükle (yalnızca bu miner'ın platformuna ait olanlar)
         cache_kampanyalar = self._cache_kampanyalari_olustur(
             self._cache_veri_okuma().get("kampanyalar", [])
         )
+        if self.hedef_platform in ("twitch", "kick"):
+            cache_kampanyalar = [k for k in cache_kampanyalar if k.platform == self.hedef_platform]
         # Sadece ilk açılışta (liste boşken) önbellekle doldur. Her yenilemede eklemek
         # yükleme sürerken tabloda kampanyaların ikiye katlanmasına yol açıyordu.
         if not self.kampanyalar:
@@ -728,20 +768,20 @@ class DropMiner:
                         self._log("ViewerDropsDashboard boş döndü (integrity check); yerel Facepunch veritabanı kullanılacak, 10 dk sonra tekrar denenecek.")
                         self._dashboard_bos_loglandi = True
 
-        # Yerel facepunch_campaigns.json her zaman birleştirilir (offline yayıncılar için);
-        # aynı id varsa API'den gelen veri önceliklidir.
-        tum_kampanyalar = list(tum_kampanyalar or [])
-        api_idleri = {k.get("id") for k in tum_kampanyalar if isinstance(k, dict)}
-        for k in self._facepunch_kampanyalari_yukle():
-            kid = k.get("id") or k.get("campaign_id")
-            if kid and kid not in api_idleri:
-                tum_kampanyalar.append(k)
+            # Yerel facepunch_campaigns.json her zaman birleştirilir (offline yayıncılar için);
+            # aynı id varsa API'den gelen veri önceliklidir.
+            tum_kampanyalar = list(tum_kampanyalar or [])
+            api_idleri = {k.get("id") for k in tum_kampanyalar if isinstance(k, dict)}
+            for k in self._facepunch_kampanyalari_yukle():
+                kid = k.get("id") or k.get("campaign_id")
+                if kid and kid not in api_idleri:
+                    tum_kampanyalar.append(k)
 
-        # Hem API hem yerel dosyadan gelen listeyi normalize et ve None/geçersiz elemanları temizle
-        tum_kampanyalar = [
-            k for k in self._facepunch_verisi_normalize(tum_kampanyalar or [])
-            if isinstance(k, dict) and k.get("id")
-        ]
+            # Hem API hem yerel dosyadan gelen listeyi normalize et ve None/geçersiz elemanları temizle
+            tum_kampanyalar = [
+                k for k in self._facepunch_verisi_normalize(tum_kampanyalar or [])
+                if isinstance(k, dict) and k.get("id")
+            ]
 
         sonuclar: list[KampanyaOzet] = []
         bilinen_ids: set[str] = set()
@@ -784,6 +824,11 @@ class DropMiner:
         # Hafızadaki (daha önce keşfedilmiş) kampanyaları koru
         hafiza_kampanyalar: dict[str, KampanyaOzet] = {}
         for k in self.kampanyalar:
+            if self.hedef_platform in ("twitch", "kick") and k.platform != self.hedef_platform:
+                continue
+            # Kick görevleri canlı API'den gelir; alınan/biten görev önbellekten dirilmesin.
+            if k.kampanya_id.startswith("kick-gorev-") and self.kick_api is not None and self._son_gorev_zamani > 0:
+                continue
             if k.kampanya_id not in tum_ids:
                 hafiza_kampanyalar[k.kampanya_id] = k
 
@@ -1151,6 +1196,7 @@ class DropMiner:
                             if sonuc:
                                 drop.talep_edildi = True
                                 drop.talep_edilebilir = False
+                                self._son_gorev_zamani = 0.0
                                 self._log(f"Kick sandık ödülü alındı: {drop.drop_adi}")
                             else:
                                 hata = getattr(self.kick_api, "son_talep_hatasi", "")
@@ -1985,6 +2031,7 @@ class DropMiner:
                                     if await self.kick_api.challenge_talep_et(str(self.aktif_drop.talep_id or "")):
                                         self.aktif_drop.talep_edildi = True
                                         self.aktif_drop.talep_edilebilir = False
+                                        self._son_gorev_zamani = 0.0
                                         self._log(f"Kick sandık ödülü alındı: {self.aktif_drop.drop_adi}")
                                     else:
                                         hata = getattr(self.kick_api, "son_talep_hatasi", "")
