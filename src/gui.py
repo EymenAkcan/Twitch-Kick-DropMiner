@@ -1188,6 +1188,8 @@ class DropMinerGUI:
             self._drop_imza = ()
         if hasattr(self, "ozet_etiketi"):
             self.ozet_etiketi.configure(text="")
+        # Kategori listesi token yokken de seçili kategorileri göstermeli.
+        self._kategori_listesini_guncelle()
 
     def _hesaplari_sifirla(self) -> None:
         """Token değişince eski oturumları kapatır ve listeyi temizler."""

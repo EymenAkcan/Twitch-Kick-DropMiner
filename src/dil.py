@@ -136,17 +136,13 @@ METINLER: dict[str, dict[str, str]] = {
         "giris_basarisiz": "Giriş başarısız",
         "baglanti_hatasi": "Bağlantı hatasi",
         "hesap_girili_degil": "Hesap girili değil",
-        "hesap_girili_degil_ipucu": "Token bulunamadı. '?' düğmesiyle nasıl alınacağını görebilir, token.txt dosyasına yazabilir veya TWITCH_AUTH_TOKEN ortam değişkenini ayarlayabilirsiniz.",
+        "hesap_girili_degil_ipucu": "Token bulunamadı. '?' düğmesiyle nasıl alınacağını görebilir, ardından 'Yapıştır' ile token'ı girip 'Bağlan' düğmesine basabilirsiniz.",
         "token_nasil_baslik": "Auth token nasıl alınır?",
         "token_nasil_mesaj": (
             "1) Tarayıcınızda twitch.tv'ye giriş yapın\n"
             "2) F12 (Geliştirici Araçları) → Application / Depolama → Local Storage → https://www.twitch.tv\n"
             "3) 'auth-token' anahtarının değerini kopyalayın\n"
-            "4) Uygulamada 'Panodan Yapıştır' düğmesine basın\n\n"
-            "Alternatif otomatik bulma yolları:\n"
-            "- Uygulama klasöründeki token.txt dosyasına token'ı yazın\n"
-            "- TWITCH_AUTH_TOKEN ortam değişkenini ayarlayın\n"
-            "- Token'ı panoya kopyalayın; uygulama açılışta panodan bulur\n\n"
+            "4) Uygulamada 'Yapıştır' düğmesine basıp 'Bağlan' deyin\n\n"
             "Not: Token'ınızı kimseyle paylaşmayın."
         ),
         "token_dogrulaniyor_log": "Token doğrulanıyor...",
@@ -346,17 +342,13 @@ METINLER: dict[str, dict[str, str]] = {
         "giris_basarisiz": "Login failed",
         "baglanti_hatasi": "Connection error",
         "hesap_girili_degil": "Account not logged in",
-        "hesap_girili_degil_ipucu": "No token found. Use the '?' button to see how to get one, write it into token.txt, or set the TWITCH_AUTH_TOKEN environment variable.",
+        "hesap_girili_degil_ipucu": "No token found. Use the '?' button to see how to get one, then click 'Paste' and 'Connect'.",
         "token_nasil_baslik": "How to get an auth token?",
         "token_nasil_mesaj": (
             "1) Log in to twitch.tv in your browser\n"
             "2) F12 (DevTools) → Application → Local Storage → https://www.twitch.tv\n"
             "3) Copy the value of the 'auth-token' key\n"
-            "4) Click 'Paste from Clipboard' in the app\n\n"
-            "Other ways to auto-find it:\n"
-            "- Write the token into token.txt in the app folder\n"
-            "- Set the TWITCH_AUTH_TOKEN environment variable\n"
-            "- Copy the token to the clipboard; the app checks it on startup\n\n"
+            "4) In the app, click 'Paste' and then 'Connect'\n\n"
             "Note: never share your token with anyone."
         ),
         "token_dogrulaniyor_log": "Verifying token...",
