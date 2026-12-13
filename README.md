@@ -1,8 +1,8 @@
 # TKdropminer
 
-Automatic Twitch and Kick drop miner for Rust - a single-file Windows desktop app.
+Automatic Twitch and Kick drop miner - a single-file Windows desktop app.
 
-**Summary:** watches Twitch and Kick drops for you, finds new campaigns automatically, shows real server-side progress, handles daily Kick chests, and runs both platforms at the same time. No installation, no Python, one `TKdropminer.exe`.
+**Summary:** watches Twitch and Kick drops for you, discovers new campaigns automatically, shows real server-side progress, handles daily Kick chests, and runs both platforms at once. Any game category, no installation - one `TKdropminer.exe`.
 
 Twitch and Kick drops progress on their own while you are away. TKdropminer finds the active campaigns, watches the right channel for you, shows the real server-side progress and handles daily Kick chests. Twitch and Kick can run at the same time.
 
@@ -27,7 +27,7 @@ Twitch and Kick drops progress on their own while you are away. TKdropminer find
 - New campaigns are discovered from the Twitch inventory, ViewerDropsDashboard and live channel scans
 - Campaigns are refreshed silently every 5 minutes while mining, so new drops appear without stopping the watch
 - Turkish streamers are preferred on Kick when the channel language/tags are `tr`, `türkçe`, `turkish`
-- Platform filter (All / Twitch / Kick) and game categories; Rust is selected by default, Ctrl adds more
+- Platform filter (All / Twitch / Kick) and game categories from the campaigns; Rust is selected by default, Ctrl adds more
 - Pick a specific drop from the drop list ("Watch Selected") or let the app choose automatically
 - **Find Active Drops** scans live channels and selected categories for new campaigns
 - Twitch watch time advances through the HLS stream; 100% drops open the inventory/claim page for a single click
@@ -105,9 +105,9 @@ MIT - see [LICENSE](LICENSE).
 
 ## Türkçe
 
-**Özet:** Twitch ve Kick drop'larını senin yerine izler, yeni kampanyaları otomatik bulur, gerçek sunucu ilerlemesini gösterir, günlük Kick sandıklarını yönetir ve iki platformu aynı anda çalıştırır. Kurulum yok, Python yok, tek `TKdropminer.exe`.
+**Özet:** Twitch ve Kick drop'larını senin yerine izler, yeni kampanyaları otomatik keşfeder, gerçek sunucu ilerlemesini gösterir, günlük Kick sandıklarını yönetir ve iki platformu aynı anda çalıştırır. Her oyun kategorisi, kurulum yok - tek `TKdropminer.exe`.
 
-Twitch ve Kick üzerinde Rust drop'larını otomatik izleyen tek dosyalık Windows masaüstü uygulaması. Sen yokken drop'lar kendi kendine ilerler; uygulama aktif kampanyaları bulur, doğru kanalı senin yerine izler, gerçek sunucu ilerlemesini gösterir ve günlük Kick sandıklarını yönetir. Twitch ve Kick aynı anda çalışabilir.
+Twitch ve Kick üzerindeki drop'ları otomatik izleyen tek dosyalık Windows masaüstü uygulaması. Sen yokken drop'lar kendi kendine ilerler; uygulama aktif kampanyaları bulur, doğru kanalı senin yerine izler, gerçek sunucu ilerlemesini gösterir ve günlük Kick sandıklarını yönetir. Twitch ve Kick aynı anda çalışabilir.
 
 > [!WARNING]
 > **Uyarı**
