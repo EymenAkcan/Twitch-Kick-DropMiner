@@ -12,6 +12,7 @@ from pathlib import Path
 from yollar import uygulama_klasoru
 
 from api import TwitchAPI
+from dil import t
 
 if TYPE_CHECKING:
     from kick_api import KickAPI
@@ -267,13 +268,13 @@ class DropMiner:
                     veri = json.load(f)
                 kampanyalar = veri.get("campaigns") or []
                 if len(kampanyalar) != self._son_facepunch_sayi:
-                    self._log(f"Facepunch kampanya veritabanı yüklendi: {len(kampanyalar)} kampanya")
+                    self._log(t("log_fp_yuklendi", sayi=len(kampanyalar)))
                     self._son_facepunch_sayi = len(kampanyalar)
                 return [k for k in kampanyalar if isinstance(k, dict)]
             except Exception as e:
-                self._log(f"Facepunch kampanya dosyası okuma hatası: {e}")
+                self._log(t("log_fp_hata", hata=e))
                 return []
-        self._log("facepunch_campaigns.json bulunamadı.")
+        self._log(t("log_fp_yok"))
         return []
 
     def _facepunch_verisi_normalize(self, kampanyalar: list[dict]) -> list[dict]:
@@ -362,7 +363,7 @@ class DropMiner:
         self._kick_ws_gorevi = asyncio.create_task(
             self.kick_api.izleme_oturumu(*anahtar)
         )
-        self._log(f"Kick izleme oturumu başladı: {kanal.kanal_adi}")
+        self._log(t("log_kick_ws", kanal=kanal.kanal_adi))
         return True
 
     async def _kick_kampanyalari_ekle(
@@ -516,9 +517,9 @@ class DropMiner:
                 self.alinan_isimler = set(cache_veri.get("alinan_isimler", []))
                 self.manuel_alinanlar = set(cache_veri.get("manuel_alinanlar", []))
                 self.tur_override = dict(cache_veri.get("tur_override", {}))
-                self._log(f"Önbellek yüklendi: {len(cache_veri.get('kampanyalar', []))} kampanya")
+                self._log(t("log_cache_yuklendi", sayi=len(cache_veri.get('kampanyalar', []))))
             except Exception as e:
-                self._log(f"Önbellek yükleme hatası: {e}")
+                self._log(t("log_cache_yukleme_hatasi", hata=e))
 
     @staticmethod
     def _cache_platform_tahmin(k: dict) -> str:
@@ -613,7 +614,7 @@ class DropMiner:
             with open(self._cache_dosyasi, "w", encoding="utf-8") as f:
                 json.dump(cache_veri, f, indent=2, ensure_ascii=False)
         except Exception as e:
-            self._log(f"Önbellek kaydetme hatası: {e}")
+            self._log(t("log_cache_kaydetme_hatasi", hata=e))
 
     def _cache_kampanyalari_olustur(self, cache_kampanyalar: list[dict]) -> list[KampanyaOzet]:
         """Önbellek verisinden KampanyaOzet nesneleri oluşturur."""
@@ -730,14 +731,14 @@ class DropMiner:
         """Elle yapılan 'alındı' ve Genel/Streamer işaretlerini temizler."""
         self.manuel_alinanlar.clear()
         self.tur_override.clear()
-        self._log("Elle alındı işaretleri sıfırlandı. Kampanyaları yenileyin.")
+        self._log(t("log_isaretler_sifirlandi"))
         self._cache_kaydet()
 
     async def kampanyalari_yukle(self, sessiz: bool = False) -> list[KampanyaOzet]:
         """Aynı anda tek yükleme çalışır; sürerken gelen çağrılar bitmesini bekler."""
         if self._yukleme_kilidi.locked():
             if not sessiz:
-                self._log("Kampanya yüklemesi zaten sürüyor, sonucu bekleniyor...")
+                self._log(t("log_yukleme_suruyor"))
             async with self._yukleme_kilidi:
                 pass
             # Beklemenin ardından istenen güncel veriyi yükle (eski sonucu döndürme).
@@ -750,7 +751,7 @@ class DropMiner:
         Hafızadaki kampanyalar (offline olsa bile) korunur.
         Önbellek (cache) kullanarak offline yayıncılar da listelenir."""
         if not sessiz:
-            self._log("Kampanyalar yükleniyor...")
+            self._log(t("log_kampanyalar_yukleniyor"))
 
         # Önbellekten kampanyaları yükle (yalnızca bu miner'ın platformuna ait olanlar)
         cache_kampanyalar = self._cache_kampanyalari_olustur(
@@ -775,7 +776,7 @@ class DropMiner:
                 else:
                     self._dashboard_atla_bitis = time.monotonic() + 600
                     if not self._dashboard_bos_loglandi:
-                        self._log("ViewerDropsDashboard boş döndü (integrity check); yerel Facepunch veritabanı kullanılacak, 10 dk sonra tekrar denenecek.")
+                        self._log(t("log_dashboard_bos"))
                         self._dashboard_bos_loglandi = True
 
             # Yerel facepunch_campaigns.json her zaman birleştirilir (offline yayıncılar için);
@@ -811,15 +812,15 @@ class DropMiner:
             elif not sessiz or olaylar is not None:
                 self._son_alinan_sayi = len(olaylar) if olaylar is not None else self._son_alinan_sayi
                 if olaylar is None:
-                    self._log("Envanter yanıtında gameEventDrops alanı yok; alınanları sağ tık > 'Alındı olarak işaretle' ile gizleyebilirsin.")
+                    self._log(t("log_gameevent_yok"))
                 else:
                     ornek = ", ".join(str(e.get("name")) for e in olaylar[:3] if isinstance(e, dict))
-                    self._log(f"Hesapta daha önce alınmış {len(olaylar)} ödül bulundu. {('Örnek: ' + ornek) if ornek else ''}")
+                    self._log(t("log_alinanlar", sayi=len(olaylar), ornek=t("log_ornek", ornek=ornek) if ornek else ""))
 
         if envanter:
             ilerleyen = envanter.get("dropCampaignsInProgress") or []
             if not sessiz:
-                self._log(f"Envanterden {len(ilerleyen)} devam eden kampanya bulundu.")
+                self._log(t("log_devam_eden", sayi=len(ilerleyen)))
             for k in ilerleyen:
                 envanter_ilklenen[k["id"]] = k
 
@@ -971,7 +972,7 @@ class DropMiner:
         # Daha önce keşfedilenler hafızadan korunur; elle yenilemede her zaman taranır.
         if self.api is not None and (not sessiz or time.monotonic() - self._son_tarama >= 300):
             if not sessiz:
-                self._log("Canli kanallardan yeni kampanyalar kesfediliyor...")
+                self._log(t("log_kesif_basladi"))
             await self._kanallardan_kesfet(sonuclar, bilinen_ids, sessiz=sessiz)
             self._son_tarama = time.monotonic()
 
@@ -1043,7 +1044,7 @@ class DropMiner:
         sonuclar = gruplar
 
         if not sonuclar and not sessiz:
-            self._log("Hiç kampanya bulunamadı.")
+            self._log(t("log_kampanya_yok"))
 
         self.kampanyalar = sonuclar
 
@@ -1058,7 +1059,7 @@ class DropMiner:
                     guncel_aktif.izlenen_saniye = self.aktif_drop.izlenen_saniye
                 self.aktif_drop = guncel_aktif
         if not sessiz:
-            self._log(f"{len(sonuclar)} kampanya bulundu.")
+            self._log(t("log_kampanya_sayisi", sayi=len(sonuclar)))
         if self._kampanya_cb:
             self._kampanya_cb(sonuclar)
         
@@ -1136,9 +1137,7 @@ class DropMiner:
         onceki = self._son_sandik_sayisi
         self._son_sandik_sayisi = sayi
         if onceki is not None and sayi > onceki:
-            self._log(
-                f"Kick'te {sayi} açılmamış sandık var. 'Sandık & Ödüller' penceresinden açabilirsin."
-            )
+            self._log(t("log_kick_sandik_var", sayi=sayi))
 
     async def _kick_ilerleme_guncelle(self) -> None:
         """Kick drop ilerlemelerini /drops/progress'ten çekip yerel droplara işler."""
@@ -1200,30 +1199,30 @@ class DropMiner:
                         if self.kick_api is None:
                             continue
                         if str(kamp.kampanya_id).startswith("kick-gorev-"):
-                            self._log(f"Kick sandık ödülü talep ediliyor: {drop.drop_adi}")
+                            self._log(t("log_kick_sandik_talep", drop=drop.drop_adi))
                             sonuc = await self.kick_api.challenge_talep_et(str(drop.talep_id or ""))
                             if sonuc:
                                 drop.talep_edildi = True
                                 drop.talep_edilebilir = False
                                 self._son_gorev_zamani = 0.0
-                                self._log(f"Kick sandık ödülü alındı: {drop.drop_adi}")
+                                self._log(t("log_kick_sandik_alindi", drop=drop.drop_adi))
                             else:
                                 hata = getattr(self.kick_api, "son_talep_hatasi", "")
                                 ek = f" — {hata}" if hata else ""
-                                self._log(f"Kick sandık ödülü alınamadı: {drop.drop_adi}{ek}")
+                                self._log(t("log_kick_sandik_alinamadi", drop=drop.drop_adi, ek=ek))
                             continue
                         if zorla_log or not getattr(drop, "_integrity_loglandi", False):
-                            self._log(f"Kick drop talep ediliyor: {drop.drop_adi} ({kamp.kampanya_adi})")
+                            self._log(t("log_kick_talep", drop=drop.drop_adi, kampanya=kamp.kampanya_adi))
                         sonuc = await self.kick_api.drop_talep_et(kamp.kampanya_id, drop.talep_id or drop.drop_id)
                         if sonuc:
                             drop.talep_edildi = True
                             drop.talep_edilebilir = False
-                            self._log(f"Kick drop başarıyla talep edildi: {drop.drop_adi}")
+                            self._log(t("log_kick_talep_ok", drop=drop.drop_adi))
                         else:
                             setattr(drop, "_integrity_loglandi", True)
                             hata = getattr(self.kick_api, "son_talep_hatasi", "")
                             ek = f" — {hata}" if hata else ""
-                            self._log(f"Kick drop talep edilemedi: {drop.drop_adi}{ek}")
+                            self._log(t("log_kick_talep_hata", drop=drop.drop_adi, ek=ek))
                         continue
 
                     claim_id = drop.talep_id
@@ -1235,22 +1234,22 @@ class DropMiner:
                         if time.monotonic() < self._talep_engel.get(drop.drop_id, 0.0):
                             continue
                         if zorla_log or drop.drop_id not in self._talep_engel_bildirildi:
-                            self._log(f"Drop talep ediliyor: {drop.drop_adi} ({kamp.kampanya_adi})")
+                            self._log(t("log_talep", drop=drop.drop_adi, kampanya=kamp.kampanya_adi))
                         sonuc = await self.api.drop_talep_et(claim_id)
                         if sonuc == "INTEGRITY_REQUIRED":
                             drop.talep_edilebilir = True
                             self._talep_engel[drop.drop_id] = time.monotonic() + 1800
                             if zorla_log or drop.drop_id not in self._talep_engel_bildirildi:
                                 self._talep_engel_bildirildi.add(drop.drop_id)
-                                self._log(f"{drop.drop_adi} (%100 tamamlandı!) Twitch bot koruması (integrity) otomatik talebi engelliyor. Envanterden elle talep et.")
+                                self._log(t("log_integrity", drop=drop.drop_adi))
                         elif sonuc is True:
                             drop.talep_edildi = True
                             drop.talep_edilebilir = False
-                            self._log(f"Drop başarıyla talep edildi: {drop.drop_adi}")
+                            self._log(t("log_talep_ok", drop=drop.drop_adi))
                         else:
                             if zorla_log or not getattr(drop, "_integrity_loglandi", False):
                                 setattr(drop, "_integrity_loglandi", True)
-                                self._log(f"Drop talep edilemedi (önceden alınmış veya kısıtlı): {drop.drop_adi}")
+                                self._log(t("log_talep_hata", drop=drop.drop_adi))
 
     def _en_yuksek_kaydet(self, drop_id: str, dakika: int) -> int:
         """Bir drop için görülen en yüksek dakikayı saklar ve döndürür."""
@@ -1375,7 +1374,7 @@ class DropMiner:
                 kanallar = await self.api.canli_kanallar(slug, limit=60)
             except Exception as e:
                 if not sessiz:
-                    self._log(f"Canlı kanal çekme hatası ({slug}): {e}")
+                    self._log(t("log_kanal_cekme_hatasi", slug=slug, hata=e))
                 continue
 
             sem = asyncio.Semaphore(5)
@@ -1389,7 +1388,7 @@ class DropMiner:
                         return node, await self.api.kanal_droplari(str(broadcaster["id"]))
                     except Exception as e:
                         if not sessiz:
-                            self._log(f"AvailableDrops hatası ({broadcaster.get('login', '')}): {e}")
+                            self._log(t("log_available_hatasi", kanal=broadcaster.get('login', ''), hata=e))
                         return node, None
 
             # 30 kanalı tek tek beklemek ~8 sn sürüyordu; 5'li paralel çekiyoruz
@@ -1479,7 +1478,7 @@ class DropMiner:
                     if camp_id not in self.bildirilen_kesif_ids:
                         self.bildirilen_kesif_ids.add(camp_id)
                         if not sessiz:
-                            self._log(f"Yeni kampanya keşfedildi: {camp_name} ({kanal_login} kanalında)")
+                            self._log(t("log_yeni_kampanya", kampanya=camp_name, kanal=kanal_login))
 
         # Taranan kanalların neredeyse hepsinde görünen kampanya belirli yayıncılara özel değil,
         # genel drop'tur: izinli kanal listesini kaldır, herhangi bir canlı kanalda izlenebilsin.
@@ -1497,12 +1496,12 @@ class DropMiner:
                 k.kaynak_kanal_id = k.kaynak_kanal_login = k.kaynak_kanal_adi = ""
                 if not sessiz:
                     neden = f"{sayi} kanalda göründü" if sayi >= 4 else "saat saat artan drop sırası var"
-                    self._log(f"'{k.kampanya_adi}' kampanyası genel drop olarak işaretlendi ({neden}).")
+                    self._log(t("log_genel_drop", kampanya=k.kampanya_adi, neden=neden))
 
         if not sessiz:
             for ad, neden in atlananlar.items():
-                self._log(f"Atlanan kampanya: {ad} - {neden}")
-            self._log(f"Kanal taraması: {taranan_kanal} kanal tarandı, {bulunan_yeni} yeni kampanya bulundu.")
+                self._log(t("log_atlanan", kampanya=ad, neden=neden))
+            self._log(t("log_tarama", kanal=taranan_kanal, yeni=bulunan_yeni))
 
     async def _canli_kanal_bul(self, kampanya: KampanyaOzet) -> Optional[KanalBilgisi]:
         """Kampanyanın oyunu için canlı bir kanal bulur.
@@ -1557,7 +1556,7 @@ class DropMiner:
                 slug = slug_sonuc
                 kampanya.oyun_slug = slug
             else:
-                self._log(f"'{kampanya.oyun_adi}' icin slug bulunamadi.")
+                self._log(t("log_slug_yok", oyun=kampanya.oyun_adi))
                 return None
 
         # Drops etiketli ve filtresiz kanalları çek
@@ -1867,7 +1866,7 @@ class DropMiner:
                 ]
 
                 if not aktif_kampanyalar:
-                    self._log("Mine edilecek aktif kampanya yok. 5 dakika sonra tekrar kontrol edilecek.")
+                    self._log(t("log_aktif_yok"))
                     self._ilerleme_guncelle(0, "Beklemede")
                     self._kanal_guncelle("")
                     await self._bekle_ile_kontrol(300)
@@ -1884,7 +1883,7 @@ class DropMiner:
                 # Öncelikli kampanya ve kanal bul
                 kampanya, kanal = await self._oncelikli_sec(aktif_kampanyalar)
                 if not kampanya or not kanal:
-                    self._log("İzlenecek canlı kanal bulunamadı. 60 saniye sonra tekrar denenecek...")
+                    self._log(t("log_canli_yok"))
                     self._ilerleme_guncelle(0, "Canlı kanal yok")
                     self._kanal_guncelle("")
                     await self._bekle_ile_kontrol(60)
@@ -1903,12 +1902,12 @@ class DropMiner:
                 if self._hedef_degisti:
                     self._hedef_degisti = False
 
-                self._log(f"Hedef seçildi: {self.aktif_drop.drop_adi} ({kampanya.kampanya_adi})")
+                self._log(t("log_hedef", drop=self.aktif_drop.drop_adi, kampanya=kampanya.kampanya_adi))
                 self.izlenen_kanal = kanal
                 self._hedef_degisti = False
                 tip_metin = "Streamer Drops" if kampanya.streamer_drop else "General Drops"
                 self._kanal_guncelle(f"{kanal.kanal_adi} ({kanal.izleyici_sayisi} izleyici) [{tip_metin}]")
-                self._log(f"İzleniyor [{tip_metin}]: {kanal.kanal_adi}")
+                self._log(t("log_izleniyor", tip=tip_metin, kanal=kanal.kanal_adi))
 
                 dongu_sayaci = 0
                 son_sunucu_dk = self.aktif_drop.mevcut_dakika
@@ -1918,7 +1917,7 @@ class DropMiner:
                 while self._calisma_durumu:
                     if self._hedef_degisti:
                         self._hedef_degisti = False
-                        self._log("Drop seçimi değişti; yeni hedefe geçiliyor...")
+                        self._log(t("log_secim_degisti"))
                         break
                     if kanal.platform == "kick" and self.kick_api is not None:
                         basarili = await self._kick_ws_baslat(kanal)
@@ -1934,7 +1933,7 @@ class DropMiner:
                         basarili = False
 
                     if not basarili:
-                        self._log("İzleme sinyali gönderilemedi.")
+                        self._log(t("log_sinyal_hata"))
 
                     # Saniye saniye anlık yerel sayaç ve sıfır gecikmeli ilerleme
                     dongu_saniye = 0
@@ -1953,7 +1952,7 @@ class DropMiner:
                             guncel_drop = self.drop_bul(self.aktif_drop.drop_id)
                             if guncel_drop and guncel_drop.mevcut_dakika > son_sunucu_dk:
                                 platform_adi = "Kick" if kanal.platform == "kick" else "Twitch"
-                                self._log(f"{platform_adi} ilerleme onayladı: {guncel_drop.drop_adi} ({guncel_drop.mevcut_dakika}/{guncel_drop.gereken_dakika} dk)")
+                                self._log(t("log_ilerleme", platform=platform_adi, drop=guncel_drop.drop_adi, mevcut=guncel_drop.mevcut_dakika, gerekli=guncel_drop.gereken_dakika))
                                 son_sunucu_dk = guncel_drop.mevcut_dakika
                                 son_artis = time.monotonic()
                                 self.aktif_drop = guncel_drop
@@ -1971,7 +1970,7 @@ class DropMiner:
 
                     if self._hedef_degisti:
                         self._hedef_degisti = False
-                        self._log("Drop seçimi değişti; yeni hedefe geçiliyor...")
+                        self._log(t("log_secim_degisti"))
                         break
 
                     # Twitch envanterinden dakikayı anında (50ms) senkronize et
@@ -1981,7 +1980,7 @@ class DropMiner:
                     if guncel_drop:
                         if guncel_drop.mevcut_dakika > son_sunucu_dk:
                             platform_adi = "Kick" if kanal.platform == "kick" else "Twitch"
-                            self._log(f"{platform_adi} ilerleme onayladı: {guncel_drop.drop_adi} ({guncel_drop.mevcut_dakika}/{guncel_drop.gereken_dakika} dk)")
+                            self._log(t("log_ilerleme", platform=platform_adi, drop=guncel_drop.drop_adi, mevcut=guncel_drop.mevcut_dakika, gerekli=guncel_drop.gereken_dakika))
                             son_sunucu_dk = guncel_drop.mevcut_dakika
                             son_artis = time.monotonic()
                             self.aktif_drop = guncel_drop
@@ -2007,12 +2006,12 @@ class DropMiner:
                             if kanal.platform == "kick":
                                 self._kick_genel_kanal = None
                                 self._kick_genel_kanal_bitis = 0.0
-                            self._log(f"{kanal.kanal_adi} kanalında 4 dakikadır {platform_adi} ilerleme saymıyor. Başka bir kanal deneniyor...")
+                            self._log(t("log_saymiyor", kanal=kanal.kanal_adi, platform=platform_adi))
                             break
                         if time.monotonic() - son_uyari > 300:
                             son_uyari = time.monotonic()
                             baglanti = "kick.facepunch.com" if kanal.platform == "kick" else "twitch.facepunch.com"
-                            self._log(f"{kanal.kanal_adi} izleniyor ancak {platform_adi} drop ilerlemesi saymadı. Hesabın oyuna bağlı mı ({baglanti}) kontrol et.")
+                            self._log(t("log_bagli_mi", kanal=kanal.kanal_adi, platform=platform_adi, baglanti=baglanti))
 
                     mevcut_aktif = self.aktif_drop.mevcut_dakika
                     gereken = self.aktif_drop.gereken_dakika
@@ -2031,7 +2030,7 @@ class DropMiner:
                             100.0,
                             f"%100.0 ({gereken}/{gereken} dk)"
                         )
-                        self._log(f"DROP TAMAMLANDI (%100): {self.aktif_drop.drop_adi} ({kampanya.kampanya_adi})")
+                        self._log(t("log_drop_tamam", drop=self.aktif_drop.drop_adi, kampanya=kampanya.kampanya_adi))
 
                         claim_id = self.aktif_drop.talep_id
                         if not claim_id and self.api is not None and self.api.kullanici_id:
@@ -2040,43 +2039,43 @@ class DropMiner:
                         if kampanya.platform == "kick" or self.aktif_drop.platform == "kick":
                             if self.kick_api is not None and not self.aktif_drop.talep_edildi:
                                 if str(kampanya.kampanya_id).startswith("kick-gorev-"):
-                                    self._log(f"Kick sandık ödülü talep ediliyor: {self.aktif_drop.drop_adi}")
+                                    self._log(t("log_kick_sandik_talep", drop=self.aktif_drop.drop_adi))
                                     if await self.kick_api.challenge_talep_et(str(self.aktif_drop.talep_id or "")):
                                         self.aktif_drop.talep_edildi = True
                                         self.aktif_drop.talep_edilebilir = False
                                         self._son_gorev_zamani = 0.0
-                                        self._log(f"Kick sandık ödülü alındı: {self.aktif_drop.drop_adi}")
+                                        self._log(t("log_kick_sandik_alindi", drop=self.aktif_drop.drop_adi))
                                     else:
                                         hata = getattr(self.kick_api, "son_talep_hatasi", "")
                                         ek = f" — {hata}" if hata else ""
-                                        self._log(f"Kick sandık ödülü alınamadı: {self.aktif_drop.drop_adi}{ek}")
+                                        self._log(t("log_kick_sandik_alinamadi", drop=self.aktif_drop.drop_adi, ek=ek))
                                 else:
-                                    self._log(f"Kick drop talep ediliyor: {self.aktif_drop.drop_adi}")
+                                    self._log(t("log_kick_talep_kisa", drop=self.aktif_drop.drop_adi))
                                     if await self.kick_api.drop_talep_et(
                                         kampanya.kampanya_id,
                                         self.aktif_drop.talep_id or self.aktif_drop.drop_id,
                                     ):
                                         self.aktif_drop.talep_edildi = True
                                         self.aktif_drop.talep_edilebilir = False
-                                        self._log(f"Kick drop başarıyla talep edildi: {self.aktif_drop.drop_adi}")
+                                        self._log(t("log_kick_talep_ok", drop=self.aktif_drop.drop_adi))
                                     else:
-                                        self._log(f"Kick drop talep edilemedi: {self.aktif_drop.drop_adi}")
+                                        self._log(t("log_kick_talep_hata", drop=self.aktif_drop.drop_adi, ek=""))
                         elif claim_id and self.api is not None and not self.aktif_drop.talep_edildi:
-                            self._log(f"Drop talep ediliyor: {self.aktif_drop.drop_adi}")
+                            self._log(t("log_talep_kisa", drop=self.aktif_drop.drop_adi))
                             sonuc = await self.api.drop_talep_et(claim_id)
                             if sonuc == "INTEGRITY_REQUIRED":
                                 self.aktif_drop.talep_edilebilir = True
                                 self._talep_engel[self.aktif_drop.drop_id] = time.monotonic() + 1800
                                 self._talep_engel_bildirildi.add(self.aktif_drop.drop_id)
-                                self._log(f"{self.aktif_drop.drop_adi} (%100 tamamlandı!) Twitch bot koruması (integrity) otomatik talebi engelliyor. Envanterden elle talep et.")
+                                self._log(t("log_integrity", drop=self.aktif_drop.drop_adi))
                             elif sonuc is True:
                                 self.aktif_drop.talep_edildi = True
                                 self.aktif_drop.talep_edilebilir = False
-                                self._log(f"Drop başarıyla talep edildi: {self.aktif_drop.drop_adi}")
+                                self._log(t("log_talep_ok", drop=self.aktif_drop.drop_adi))
                             else:
-                                self._log(f"Drop talep edilemedi (önceden alınmış veya kısıtlı): {self.aktif_drop.drop_adi}")
+                                self._log(t("log_talep_hata", drop=self.aktif_drop.drop_adi))
 
-                        self._log("Sonraki drop/kampanyaya geçiliyor...")
+                        self._log(t("log_sonraki"))
                         await self.kampanyalari_yukle(sessiz=False)
                         break
 
@@ -2084,12 +2083,12 @@ class DropMiner:
                     if kanal.platform == "kick":
                         kanal_kontrol = await self.kick_api.canli_kanal(kanal.kanal_login) if self.kick_api else None
                         if not kanal_kontrol:
-                            self._log(f"{kanal.kanal_adi} offline oldu.")
+                            self._log(t("log_offline", kanal=kanal.kanal_adi))
                             break
                     else:
                         kanal_kontrol = await self.api.kanal_bilgisi(kanal.kanal_login) if self.api else None
                         if kanal_kontrol is None or kanal_kontrol.get("stream") is None:
-                            self._log(f"{kanal.kanal_adi} offline oldu.")
+                            self._log(t("log_offline", kanal=kanal.kanal_adi))
                             break
 
                     dongu_sayaci += 1
@@ -2101,14 +2100,14 @@ class DropMiner:
                             dongu_sayaci = 0
                             streamer_kamp, streamer_kanal = await self._oncelikli_sec(aktif_kampanyalar)
                             if streamer_kamp and streamer_kamp.streamer_drop and streamer_kanal:
-                                self._log(f"Öncelikli streamer yayına girdi: {streamer_kanal.kanal_adi} ({streamer_kamp.kampanya_adi})")
+                                self._log(t("log_oncelikli", kanal=streamer_kanal.kanal_adi, kampanya=streamer_kamp.kampanya_adi))
                                 break
 
                         # Genel drop izlenirken, ara sıra öncelikli streamer yayın açmış mı kontrol et
                         if not kampanya.streamer_drop and dongu_sayaci == 0:
                             streamer_kamp, streamer_kanal = await self._oncelikli_sec(aktif_kampanyalar)
                             if streamer_kamp and streamer_kamp.streamer_drop and streamer_kanal:
-                                self._log(f"Öncelikli streamer yayına girdi: {streamer_kanal.kanal_adi} ({streamer_kamp.kampanya_adi})")
+                                self._log(t("log_oncelikli", kanal=streamer_kanal.kanal_adi, kampanya=streamer_kamp.kampanya_adi))
                                 break
 
                 self._kick_ws_durdur()
@@ -2119,29 +2118,29 @@ class DropMiner:
                 raise
             except Exception as e:
                 hata_sayaci += 1
-                self._log(f"Hata ({hata_sayaci}/{maks_hata}): {e}")
+                self._log(t("log_hata", sayi=hata_sayaci, maks=maks_hata, hata=e))
                 if hata_sayaci >= maks_hata:
-                    self._log("Maksimum hata sayısına ulaşıldı. Mining durduruluyor.")
+                    self._log(t("log_maks_hata"))
                     self._calisma_durumu = False
                     break
                 bekleme_suresi = min(bekleme_suresi * 2, 300)
-                self._log(f"{bekleme_suresi:.0f} saniye sonra yeniden denenecek...")
+                self._log(t("log_bekleme", saniye=f"{bekleme_suresi:.0f}"))
                 await self._bekle_ile_kontrol(bekleme_suresi)
 
-        self._log("Mining döngüsü sona erdi.")
+        self._log(t("log_dongu_bitti"))
         self._ilerleme_guncelle(0, "Durduruldu")
         self._kanal_guncelle("")
 
     def baslat(self, loop: asyncio.AbstractEventLoop) -> None:
         """Mining döngüsünü başlatır."""
         if self._calisma_durumu:
-            self._log("Mining zaten çalışıyor.")
+            self._log(t("log_zaten"))
             return
         self._calisma_durumu = True
         self._gorev = asyncio.run_coroutine_threadsafe(
             self._mining_dongusu(), loop
         )
-        self._log("Mining başlatıldı.")
+        self._log(t("log_basladi"))
 
     def durdur(self) -> None:
         """Mining döngüsünü durdurur."""
@@ -2152,7 +2151,7 @@ class DropMiner:
         if self._gorev is not None:
             self._gorev.cancel()
             self._gorev = None
-        self._log("Mining durduruldu.")
+        self._log(t("log_durdu"))
         self.izlenen_kanal = None
         self.aktif_drop = None
         self.aktif_kampanya_id = None
