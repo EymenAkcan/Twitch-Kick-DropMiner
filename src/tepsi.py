@@ -134,16 +134,6 @@ class Tepsi:
             logger.debug("Tepsi bildirimi gösterilemedi: %s", hata)
             return False
 
-    def gorunur_mu(self) -> bool:
-        """Simge bildirim alanında görünüyor mu?"""
-        icon = self._icon
-        if icon is None:
-            return False
-        try:
-            return bool(icon.visible)
-        except Exception:  # noqa: BLE001
-            return False
-
     # ------------------------------------------------------------------ iç işler
     def _menu(self):
         return pystray.Menu(

@@ -70,16 +70,6 @@ def kick_token_kaydet(token: str) -> bool:
     return _auth_yaz(veri)
 
 
-def token_sil() -> None:
-    """auth.json dosyasını siler."""
-    if AUTH_FILE.exists():
-        try:
-            AUTH_FILE.unlink()
-            logger.info("auth.json silindi.")
-        except OSError as e:
-            logger.error(f"auth.json silinirken hata: {e}")
-
-
 def token_kaldir() -> bool:
     """Twitch token'ını auth.json'dan kaldırır (Kick token'ını korur)."""
     veri = _auth_oku()

@@ -67,9 +67,11 @@ Token'lar `auth.json` dosyasında saklanır ve `.gitignore` ile depo dışında 
 
 ```
 src\        Kaynak kod
-veri\       Paketlenen veri dosyaları
+veri\       Paketlenen veri dosyası (Facepunch kampanya veritabanı) ve simgeler
 docs\       Ekran görüntüleri
 ```
+
+Çalışma zamanında yanında oluşan `settings.json`, `auth.json` ve `kampanya_cache.json` kişisel veridir; `.gitignore` ile depo dışında tutulur ve sürüm paketine dahil edilmez.
 
 ## English
 

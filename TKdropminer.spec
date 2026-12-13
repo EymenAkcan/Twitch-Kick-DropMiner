@@ -7,9 +7,7 @@ a = Analysis(
     binaries=[],
     datas=[
         ('veri/facepunch_campaigns.json', '.'),
-        ('veri/kanallar.txt', '.'),
         ('veri/tkdropminer.ico', '.'),
-        ('veri/tkdropminer.png', '.'),
     ],
     hiddenimports=['certifi', 'pystray._win32'],
     hookspath=[],

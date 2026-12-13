@@ -186,7 +186,6 @@ class DropMiner:
         self.aktif_kampanya_id: Optional[str] = None
         self.tur_override: dict[str, str] = {}
         self.kara_liste: dict[str, float] = {}
-        self._kanal_id_onbellek: dict[str, str] = {}
         self.canli_durum: dict[str, tuple[bool, float]] = {}
         self.manuel_alinanlar: set[str] = set()
         self._yukleme_kilidi = asyncio.Lock()
@@ -1331,41 +1330,6 @@ class DropMiner:
             ],
         ))
 
-    def _tohum_kanallar(self) -> list[str]:
-        """kanallar.txt içindeki yayıncıları okur (satır başına bir kanal adı veya twitch.tv bağlantısı)."""
-        adaylar = [uygulama_klasoru() / "kanallar.txt"]
-        meipass = getattr(sys, "_MEIPASS", None)
-        if meipass:
-            adaylar.append(Path(meipass) / "kanallar.txt")
-        for yol in adaylar:
-            try:
-                if yol.exists():
-                    sonuc: list[str] = []
-                    for satir in yol.read_text(encoding="utf-8").splitlines():
-                        satir = satir.split("#", 1)[0].strip().rstrip("/")
-                        if satir:
-                            login = satir.split("/")[-1].lower()
-                            if login and login not in sonuc:
-                                sonuc.append(login)
-                    return sonuc
-            except OSError:
-                continue
-        return []
-
-    async def _tohum_node(self, login: str) -> Optional[dict]:
-        """Bir kanal adından, kanal_droplari için gereken 'node' yapısını üretir (kanal çevrimdışı olabilir)."""
-        kid = self._kanal_id_onbellek.get(login)
-        if not kid:
-            try:
-                bilgi = await self.api.kanal_bilgisi(login)
-            except Exception:
-                return None
-            if not bilgi or not bilgi.get("id"):
-                return None
-            kid = str(bilgi["id"])
-            self._kanal_id_onbellek[login] = kid
-        return {"broadcaster": {"id": kid, "login": login, "displayName": login}}
-
     async def _kanallardan_kesfet(
         self, sonuclar: list["KampanyaOzet"], bilinen_ids: set[str], sessiz: bool = False
     ) -> None:
@@ -1415,16 +1379,6 @@ class DropMiner:
                 continue
 
             sem = asyncio.Semaphore(5)
-
-            # kanallar.txt'deki yayıncılar çevrimdışı olsa da taranır (streamer drop'ları böyle bulunur)
-            if slug == "rust":
-                var_olan = {str((n.get("broadcaster") or {}).get("login", "")).lower() for n in kanallar}
-                tohumlar = [l for l in self._tohum_kanallar() if l not in var_olan]
-                if tohumlar:
-                    async def _coz(l: str):
-                        async with sem:
-                            return await self._tohum_node(l)
-                    kanallar = list(kanallar) + [n for n in await asyncio.gather(*[_coz(l) for l in tohumlar]) if n]
 
             async def _kanal_getir(node: dict):
                 broadcaster = node.get("broadcaster")

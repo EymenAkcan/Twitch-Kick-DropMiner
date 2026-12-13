@@ -651,6 +651,8 @@ class DropMinerGUI:
         self._liste_guncelleniyor = False
         self._kategori_imza: tuple = ()
         self._drop_imza: tuple = ()
+        # Tablo yeniden çizimini gereksiz yere tetiklememek için son içerik imzası.
+        self._tablo_imza: tuple = ()
         self._liste_kutulari_temasi()
 
     def _liste_kutulari_temasi(self) -> None:
@@ -1167,6 +1169,7 @@ class DropMinerGUI:
             for item in self.tablo.get_children():
                 self.tablo.delete(item)
             self._satir_drop.clear()
+            self._tablo_imza = ()
             if mesaj:
                 self.tablo.insert(
                     "", tk.END,
@@ -1376,12 +1379,7 @@ class DropMinerGUI:
                 self._son_kampanyalar = []
                 self._tabloyu_bosalt(t("token_gerekli_tablo"))
                 return
-            y_pos = self.tablo.yview()[0] if self.tablo.get_children() else 0.0
             self._son_kampanyalar = list(kampanyalar)
-
-            for item in self.tablo.get_children():
-                self.tablo.delete(item)
-            self._satir_drop.clear()
 
             filtre = self._platform_filtre
             gorunen = [
@@ -1404,16 +1402,9 @@ class DropMinerGUI:
             )
 
             sirali_kampanyalar = genel_droplar + streamer_droplar
-            onceki_tur = None
             kategori_gorunen = [k for k in kampanyalar if self._kategori_uygun_gui(k)]
-            self.ozet_etiketi.configure(text=self._platform_ozeti(kategori_gorunen))
+            ozet_metni = self._platform_ozeti(kategori_gorunen)
 
-            if not sirali_kampanyalar:
-                self.tablo.insert(
-                    "", tk.END,
-                    values=("", "", t("filtre_bos"), "", "", ""),
-                    tags=("bolum",),
-                )
             aktif_drop_idleri: set[str] = set()
             aktif_kamp_idleri: set[str] = set()
             for m in self._minerler():
@@ -1422,13 +1413,18 @@ class DropMinerGUI:
                 if m.aktif_kampanya_id:
                     aktif_kamp_idleri.add(m.aktif_kampanya_id)
 
+            # Önce satırları (değer, etiket) olarak hazırla; Tk tarafına dokunmadan
+            # imza çıkar. İçerik değişmediyse tabloyu yeniden çizmeye gerek yok.
+            satirlar: list[tuple[tuple, tuple, Optional[tuple]]] = []
+            onceki_tur = None
+            if not sirali_kampanyalar:
+                satirlar.append((("", "", t("filtre_bos"), "", "", ""), ("bolum",), None))
             for kamp in sirali_kampanyalar:
                 platform_adi = "Kick" if kamp.platform == "kick" else "Twitch"
-                # General Drops ve Streamer Drops bölümlerini göster
                 if kamp.streamer_drop != onceki_tur:
                     onceki_tur = kamp.streamer_drop
                     baslik = "Streamer Drops" if onceki_tur else "General Drops"
-                    self.tablo.insert("", tk.END, values=("", "", f"── {baslik} ──", "", "", ""), tags=("bolum",))
+                    satirlar.append((("", "", f"── {baslik} ──", "", "", ""), ("bolum",), None))
                 tip = "Streamer Drops" if kamp.streamer_drop else "General Drops"
                 kanallar_str = ""
                 if kamp.izinli_kanallar:
@@ -1444,14 +1440,14 @@ class DropMinerGUI:
                     kamp_metin = f"[{tip}] {kamp.kampanya_adi}"
 
                 if not kamp.droplar:
-                    self.tablo.insert("", tk.END, values=(
+                    satirlar.append(((
                         platform_adi,
                         kamp.oyun_adi,
                         kamp_metin,
                         "-",
                         "-",
                         t("bagli") if kamp.hesap_bagli else t("bagli_degil"),
-                    ), tags=(kamp.platform,))
+                    ), (kamp.platform,), None))
                 else:
                     # Drop'lar süreye göre sıralı: 60 dk, 120 dk, 180 dk ...
                     for drop in sorted(kamp.droplar, key=lambda d: d.gereken_dakika):
@@ -1495,23 +1491,34 @@ class DropMinerGUI:
                         else:
                             etiketler = (kamp.platform,)
 
-                        iid = self.tablo.insert("", tk.END, values=(
+                        satirlar.append(((
                             platform_adi,
                             kamp.oyun_adi,
                             kamp_metin,
                             drop.drop_adi,
                             ilerleme_str,
                             durum,
-                        ), tags=etiketler)
-                        self._satir_drop[iid] = (
+                        ), etiketler, (
                             kamp.platform, kamp.kampanya_adi,
                             kamp.kaynak_kanal_login, drop.drop_adi,
-                        )
+                        )))
 
-            try:
-                self.tablo.yview_moveto(y_pos)
-            except Exception:
-                pass
+            imza = (tuple((s[0], s[1]) for s in satirlar), ozet_metni)
+            if imza != self._tablo_imza:
+                self._tablo_imza = imza
+                y_pos = self.tablo.yview()[0] if self.tablo.get_children() else 0.0
+                for item in self.tablo.get_children():
+                    self.tablo.delete(item)
+                self._satir_drop.clear()
+                for deger, etiketler, satir_drop in satirlar:
+                    iid = self.tablo.insert("", tk.END, values=deger, tags=etiketler)
+                    if satir_drop is not None:
+                        self._satir_drop[iid] = satir_drop
+                try:
+                    self.tablo.yview_moveto(y_pos)
+                except Exception:
+                    pass
+                self.ozet_etiketi.configure(text=ozet_metni)
 
             self._kategori_listesini_guncelle()
             self._drop_listesini_guncelle()
