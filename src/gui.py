@@ -93,6 +93,9 @@ class DropMinerGUI:
         self._son_tamamlanan: dict[str, int] = {}
         self._tepsi: Optional[Tepsi] = None
         self._tepsi_ipucu_gosterildi = False
+        # Tepsiye küçültmeden önceki pencere durumu (zoomed/normal); geri açarken korunur.
+        self._tepsi_oncesi_durum = "zoomed" if self.ayarlar.pencere_tam_ekran else "normal"
+        self._topmost_after: Optional[str] = None
         self._kapaniyor = False
         self._platform_filtre = self.ayarlar.platform_filtre
         self._son_kampanyalar: list[KampanyaOzet] = []
@@ -153,12 +156,38 @@ class DropMinerGUI:
             logger.error("Sistem tepsisi kurulamadı: %s", hata)
 
     def _tepsi_goster(self) -> None:
-        """Tepsi simgesine tıklanınca pencereyi geri getirir."""
+        """Tepsi simgesine tıklanınca pencereyi geri getirir (önceki pencere durumu korunur)."""
         try:
+            durum = self._tepsi_oncesi_durum
+            if self.ayarlar.pencere_tam_ekran:
+                durum = "zoomed"
             self.root.deiconify()
+            # Önce normal duruma alıp sonra hedeflenen duruma geçmek Windows'ta
+            # tam ekran (zoomed) geri yüklemesini güvenilir kılar.
             self.root.state("normal")
+            if durum == "zoomed":
+                self.root.state("zoomed")
             self.root.lift()
             self.root.focus_force()
+            try:
+                self.root.attributes("-topmost", True)
+                if self._topmost_after:
+                    self.root.after_cancel(self._topmost_after)
+                self._topmost_after = self.root.after(
+                    200, self._topmost_kapat
+                )
+            except tk.TclError:
+                pass
+        except tk.TclError:
+            pass
+
+    def _topmost_kapat(self) -> None:
+        """Geçici 'her zaman üstte' bayrağını kaldırır."""
+        self._topmost_after = None
+        if self._kapaniyor:
+            return
+        try:
+            self.root.attributes("-topmost", False)
         except tk.TclError:
             pass
 
@@ -2298,6 +2327,11 @@ class DropMinerGUI:
                 self._ayar_penceresi.destroy()
                 self._ayar_penceresi = None
 
+            try:
+                self._tepsi_oncesi_durum = self.root.state()
+            except tk.TclError:
+                self._tepsi_oncesi_durum = "normal"
+
             self.root.withdraw()
             self._log_yaz(t("arka_planda_log"))
             if not self._tepsi_ipucu_gosterildi:
@@ -2311,7 +2345,7 @@ class DropMinerGUI:
         if self._kapaniyor:
             return
         self._kapaniyor = True
-        for kimlik in (self._kuyruk_after, self._senkron_after):
+        for kimlik in (self._kuyruk_after, self._senkron_after, self._topmost_after):
             if kimlik:
                 try:
                     self.root.after_cancel(kimlik)
@@ -2319,6 +2353,7 @@ class DropMinerGUI:
                     pass
         self._kuyruk_after = None
         self._senkron_after = None
+        self._topmost_after = None
 
         if self._tepsi is not None:
             self._tepsi.durdur()
