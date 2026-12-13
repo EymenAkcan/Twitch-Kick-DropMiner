@@ -561,8 +561,19 @@ class DropMiner:
                 "alinan_isimler": sorted(
                     set(mevcut_cache.get("alinan_isimler", [])) | self.alinan_isimler
                 ),
-                "manuel_alinanlar": sorted(self.manuel_alinanlar),
-                "tur_override": self.tur_override,
+                # Twitch ve Kick miner'ları aynı dosyayı paylaşır; diğer platformun
+                # elle işaretlemeleri ezilmesin diye diskteki kayıtlarla birleştirilir.
+                "manuel_alinanlar": sorted(
+                    set(mevcut_cache.get("manuel_alinanlar", [])) | self.manuel_alinanlar
+                ),
+                "tur_override": {
+                    **{
+                        str(k): str(v)
+                        for k, v in (mevcut_cache.get("tur_override") or {}).items()
+                        if isinstance(k, str) and v in ("genel", "streamer")
+                    },
+                    **self.tur_override,
+                },
                 "kampanyalar": diger_kampanyalar + [
                     {
                         "kampanya_id": k.kampanya_id,
@@ -1141,7 +1152,6 @@ class DropMiner:
             return
         for kamp_raw in ilerlemeler:
             ilerleme = int(kamp_raw.get("progress_units") or 0)
-            kamp_id = kamp_raw.get("id")
             for reward in kamp_raw.get("rewards") or []:
                 d_id = reward.get("id")
                 if not d_id:
@@ -1839,6 +1849,7 @@ class DropMiner:
         2) Yayinda olan Genel Drop'lar (ilerleme yuzdesi yuksek olan once)
         """
         gecerli_kampanyalar = [k for k in kampanyalar if self.hedef_drop_al(k) is not None]
+
         def _secili_mi(k: "KampanyaOzet") -> bool:
             return any(d.drop_id in self.secili_drop_idleri for d in k.tamamlanmamis_droplar)
 
@@ -1862,14 +1873,14 @@ class DropMiner:
             kanal = await self._canli_kanal_bul(k)
             self._canli_isaretle(k.kampanya_id, kanal is not None)
             if kanal:
-                secili_drop = self.hedef_drop_al(k)
-                if self.secili_drop_idleri and secili_drop:
+                # Kullanıcı seçimi yalnızca tamamlanan/artık var olmayan drop için
+                # temizlenir; seçili kampanyanın kanalı çevrimdışıyken başka bir
+                # kampanyaya geçilse bile kullanıcı seçimi korunur.
+                if self.secili_drop_idleri:
                     self.secili_drop_idleri = [
                         did for did in self.secili_drop_idleri
-                        if did == secili_drop.drop_id
+                        if self.drop_bul(did) is not None
                     ]
-                elif not secili_drop:
-                    self.secili_drop_idleri = []
                 return k, kanal
 
         return None, None

@@ -39,7 +39,7 @@ Twitch ve Kick üzerinde Rust drop'larını otomatik izleyen masaüstü uygulama
 
 ## Kurulum
 
-Hazır sürüm: [Releases] sayfasından `TKdropminer.exe` indirip çalıştırın.
+Hazır sürüm: Releases sayfasından `TKdropminer.exe` dosyasını indirip çalıştırın (tek dosya, kurulum gerekmez).
 
 Kaynaktan:
 
@@ -74,6 +74,11 @@ docs\       Ekran görüntüleri
 ## English
 
 TKdropminer is a desktop tool that automatically watches Rust Twitch/Kick drops. It supports both platforms with separate start buttons, shows real server-side progress, and helps you claim completed drops. The drop list can be filtered by platform (All / Twitch / Kick) and by game category (Rust is selected by default, other categories can be added with Ctrl). "Find Active Drops" scans live channels and selected categories for new campaigns, and a "Claim Guide" button walks through linking Twitch/Kick/Facepunch accounts and claiming rewards. Kick account chests and challenge rewards are handled in the "Chests & Rewards" window, which lists daily chest challenges, unopened chests and earned rewards and lets you claim or open them. Unclaimed Kick challenges also appear in the Kick section of the campaign list with live progress; claimed ones are hidden. When watching Kick, channels broadcasting in Turkish are preferred based on language/tags, and watch time is reported in the background through Kick's viewer WebSocket session. Tokens are entered on the account rows of the main screen; if no token is present the tables stay hidden. Because Twitch's bot protection may block automatic claiming, the app opens the inventory page and a single manual click claims the drop. Interface is available in Turkish and English. When closed, it keeps running in the Windows system tray; click the tray icon to reopen the window.
+
+## Release notes
+
+- Single-file `TKdropminer.exe`, no installation required.
+- Settings, tokens and the campaign cache stay next to the executable (`settings.json`, `auth.json`, `kampanya_cache.json`) and are never committed to the repository.
 
 **Warning:** Automating watch time may violate the Twitch/Kick Terms of Service and could get your account suspended. Use at your own risk. Never share your auth token.
 

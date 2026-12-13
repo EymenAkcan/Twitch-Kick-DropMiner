@@ -217,7 +217,6 @@ class KickAPI:
         """Kampanya listesi ile ilerlemeyi kampanya id'sine göre birleştirir."""
         kampanyalar = await self.kampanyalari_getir()
         ilerlemeler = await self.ilerleme_getir()
-        ilerleme_map = {k["id"]: k for k in ilerlemeler}
         birlesik: dict[str, dict] = {}
         for k in kampanyalar:
             birlesik[k["id"]] = dict(k)

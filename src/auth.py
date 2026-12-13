@@ -1,6 +1,5 @@
 import json
 import logging
-from pathlib import Path
 from yollar import uygulama_klasoru
 from typing import Any, Optional
 

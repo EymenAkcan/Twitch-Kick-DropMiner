@@ -1175,6 +1175,9 @@ class DropMinerGUI:
         if hasattr(self, "drop_listesi") and self.drop_listesi.winfo_exists():
             self.drop_listesi.delete(0, tk.END)
             self._drop_satirlari = []
+            # İmza sıfırlanmazsa liste temizlendikten sonra aynı içerikle
+            # yeniden doldurulmaz (hesap değişiminde liste boş kalıyordu).
+            self._drop_imza = ()
         if hasattr(self, "ozet_etiketi"):
             self.ozet_etiketi.configure(text="")
 
@@ -2389,7 +2392,11 @@ class DropMinerGUI:
         except Exception:
             pass
 
-        self.root.destroy()
+        try:
+            self.root.destroy()
+        except tk.TclError:
+            # Pencere başka bir yoldan (ör. tepsi menüsü) zaten kapatıldıysa yok say.
+            pass
 
     def calistir(self) -> None:
         """Uygulamayı başlatır."""

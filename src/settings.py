@@ -66,7 +66,7 @@ class Ayarlar:
             vurgu = str(veri.get("vurgu_rengi", VARSAYILAN_AYARLAR["vurgu_rengi"]))
             self.vurgu_rengi = vurgu if vurgu in ("mavi", "mor", "yesil", "turuncu", "kirmizi") else "mavi"
             dil = str(veri.get("dil", VARSAYILAN_AYARLAR["dil"]))
-            self.dil = dil if dil in ("tr", "en") else "tr"
+            self.dil = dil if dil in ("tr", "en") else VARSAYILAN_AYARLAR["dil"]
             try:
                 surum = int(veri.get("surum", 1))
             except (TypeError, ValueError):

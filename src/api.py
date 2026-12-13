@@ -3,7 +3,6 @@ import gzip
 import json
 import random
 import logging
-import socket
 import ssl
 from base64 import b64encode
 from datetime import datetime, timezone
@@ -26,7 +25,7 @@ USER_AGENT = (
 
 
 def vds_uyumlu_ssl_context() -> ssl.SSLContext:
-    """VDS ve Windows Server ortamlarÄ±nda eksik kÃ¶k sertifika hatalarÄ±nÄ± (SSLCertVerificationError) Ã§Ã¶zer."""
+    """VDS ve Windows Server ortamlarında eksik kök sertifika hatalarını (SSLCertVerificationError) çözer."""
     try:
         if certifi:
             ctx = ssl.create_default_context(cafile=certifi.where())
@@ -43,7 +42,7 @@ def _rastgele_hex(uzunluk: int = 32) -> str:
     return "".join(random.choices("0123456789abcdef", k=uzunluk))
 
 
-# Twitch'in "Drops Enabled" yayÄ±n etiketi (Rust wiki'deki dizin baÄŸlantÄ±sÄ±ndaki kimlik)
+# Twitch'in "Drops Enabled" yayın etiketi (Rust wiki'deki dizin bağlantısındaki kimlik)
 DROPS_ETIKETI = "c2542d6d-cd10-4532-919b-3d19f30a768b"
 
 
@@ -152,7 +151,7 @@ class TwitchAPI:
 
     async def token_dogrula(self) -> tuple[bool, str]:
         if not self.auth_token:
-            return False, "Auth token boÅŸ olamaz."
+            return False, "Auth token boş olamaz."
         basliklar = {"Authorization": f"OAuth {self.auth_token}"}
         son_hata = None
         for deneme in range(3):
@@ -167,14 +166,14 @@ class TwitchAPI:
                         logger.info(f"Token gecerli. Kullanici ID: {self.kullanici_id}")
                         return True, ""
                     elif yanit.status == 401:
-                        logger.error(f"Token gecersiz (HTTP 401).")
-                        return False, "Token sÃ¼resi dolmuÅŸ veya geÃ§ersiz (HTTP 401). Twitch'ten yeni bir auth-token alÄ±n."
+                        logger.error("Token gecersiz (HTTP 401).")
+                        return False, "Token süresi dolmuş veya geçersiz (HTTP 401). Twitch'ten yeni bir auth-token alın."
                     elif yanit.status == 403:
-                        logger.error(f"Erisim engellendi (HTTP 403).")
-                        return False, "Twitch eriÅŸimi engelledi (HTTP 403). VDS IP adresiniz kÄ±sÄ±tlanmÄ±ÅŸ olabilir."
+                        logger.error("Erisim engellendi (HTTP 403).")
+                        return False, "Twitch erişimi engelledi (HTTP 403). VDS IP adresiniz kısıtlanmış olabilir."
                     else:
                         logger.error(f"Beklenmeyen HTTP durumu: {yanit.status}")
-                        return False, f"Twitch beklenmeyen yanÄ±t verdi (HTTP {yanit.status})."
+                        return False, f"Twitch beklenmeyen yanıt verdi (HTTP {yanit.status})."
             except (aiohttp.ClientConnectorError, aiohttp.ServerDisconnectedError, asyncio.TimeoutError) as e:
                 son_hata = e
                 logger.warning(f"Token dogrulama baglanti hatasi ({deneme+1}/3): {e}")
@@ -184,10 +183,10 @@ class TwitchAPI:
                 await asyncio.sleep(1.0)
             except Exception as e:
                 logger.error(f"Token dogrulama hatasi: {e}")
-                return False, f"BaÄŸlantÄ± hatasÄ±: {e}"
+                return False, f"Bağlantı hatası: {e}"
         if son_hata:
-            return False, f"Twitch sunucusuna baÄŸlanÄ±lamadÄ± ({son_hata}). LÃ¼tfen VDS internet baÄŸlantÄ±sÄ±nÄ± kontrol edin."
-        return False, "Bilinmeyen bir hata oluÅŸtu."
+            return False, f"Twitch sunucusuna bağlanılamadı ({son_hata}). Lütfen VDS internet bağlantısını kontrol edin."
+        return False, "Bilinmeyen bir hata oluştu."
 
     async def envanter_getir(self) -> dict[str, Any]:
         """Inventory sorgusunu kullanarak devam eden kampanyalari getirir.
@@ -301,11 +300,11 @@ class TwitchAPI:
             return []
 
     async def canli_kanallar(self, oyun_slug: str, limit: int = 30, sadece_drops: bool = True) -> list[dict[str, Any]]:
-        """CanlÄ± kanallarÄ± izleyici sayÄ±sÄ±na gÃ¶re getirir. sadece_drops=True iken yalnÄ±zca
-        "Drops Enabled" etiketli yayÄ±nlar gelir (drop kazandÄ±ran yayÄ±nlar bunlardÄ±r)."""
+        """Canlı kanalları izleyici sayısına göre getirir. sadece_drops=True iken yalnızca
+        "Drops Enabled" etiketli yayınlar gelir (drop kazandıran yayınlar bunlardır)."""
         sonuc = await self._canli_kanallar_ham(oyun_slug, limit, [DROPS_ETIKETI] if sadece_drops else [])
         if not sonuc and sadece_drops:
-            # Etiket filtresi hiÃ§ yayÄ±n dÃ¶ndÃ¼rmediyse filtresiz dene (etiket kimliÄŸi deÄŸiÅŸmiÅŸ olabilir)
+            # Etiket filtresi hiç yayın döndürmediyse filtresiz dene (etiket kimliği değişmiş olabilir)
             sonuc = await self._canli_kanallar_ham(oyun_slug, limit, [])
         return sonuc
 
@@ -406,7 +405,7 @@ class TwitchAPI:
             return False
 
     async def get_stream_url(self, kanal_login: str) -> Optional[str]:
-        """KanalÄ±n HLS stream playlist URL'sini dÃ¶ndÃ¼rÃ¼r."""
+        """Kanalın HLS stream playlist URL'sini döndürür."""
         if self.stream_m3u8_url and self.mevcut_izlenen_kanal == kanal_login:
             return self.stream_m3u8_url
 
@@ -444,7 +443,7 @@ class TwitchAPI:
                     m3u8 = await ur.text()
                     stream_urls = [l.strip() for l in m3u8.splitlines() if l.strip().startswith("http")]
                     if stream_urls:
-                        # En dÃ¼ÅŸÃ¼k kalite / son kaliteyi seÃ§ (hafif ve hÄ±zlÄ±dÄ±r)
+                        # En düşük kalite / son kaliteyi seç (hafif ve hızlıdır)
                         self.stream_m3u8_url = stream_urls[-1]
                         self.mevcut_izlenen_kanal = kanal_login
                         return self.stream_m3u8_url
@@ -467,7 +466,7 @@ class TwitchAPI:
 
         oturum = await self.oturum_al()
 
-        # 1. HLS Stream Video Chunk'larÄ±na HEAD isteÄŸi gÃ¶ndererek Twitch Drop sayacÄ±nÄ± anÄ±nda ilerlet
+        # 1. HLS Stream Video Chunk'larına HEAD isteği göndererek Twitch Drop sayacını anında ilerlet
         stream_url = await self.get_stream_url(kanal_login)
         hls_basarili = False
         if stream_url:
@@ -482,7 +481,7 @@ class TwitchAPI:
                         if chunks:
                             for c_url in chunks:
                                 try:
-                                    async with oturum.head(c_url, timeout=aiohttp.ClientTimeout(total=3)) as hr:
+                                    async with oturum.head(c_url, timeout=aiohttp.ClientTimeout(total=3)):
                                         pass
                                 except Exception:
                                     pass
@@ -493,7 +492,7 @@ class TwitchAPI:
                 logger.debug(f"Chunk HEAD hatasi: {e}")
                 self.stream_m3u8_url = None
 
-        # 2. AynÄ± anda Spade minute-watched event'i de gÃ¶nder (Ã§ift gÃ¼venlik)
+        # 2. Aynı anda Spade minute-watched event'i de gönder (çift güvenlik)
         self.minutes_logged += 1
         if not self.play_session_id:
             self.play_session_id = _rastgele_hex(32)
@@ -532,7 +531,7 @@ class TwitchAPI:
             }
             basliklar = _gql_basliklar(self.auth_token, self.device_id, self.session_id)
             basliklar["Referer"] = f"https://www.twitch.tv/{kanal_login}"
-            async with oturum.post(GQL_URL, json=gql_payload, headers=basliklar) as yanit:
+            async with oturum.post(GQL_URL, json=gql_payload, headers=basliklar):
                 pass
         except Exception:
             pass
