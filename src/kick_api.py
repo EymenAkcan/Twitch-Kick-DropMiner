@@ -356,6 +356,7 @@ class KickAPI:
             etiketler = []
         return {
             "id": str(bilgi.get("id") or ""),
+            "listing_channel_id": str(bilgi.get("id") or ""),
             "slug": str(bilgi.get("slug") or slug),
             "name": str(kullanici.get("username") or bilgi.get("slug") or slug),
             "livestream_id": str(livestream.get("id") or ""),
@@ -366,13 +367,17 @@ class KickAPI:
             "tags": [str(etiket) for etiket in etiketler],
         }
 
-    async def kategori_canli_kanallari(self, slug: str, limit: int = 10) -> list[dict]:
-        """Bir oyun/kategori altındaki canlı Kick kanallarını döndürür (en iyi çaba)."""
+    async def kategori_canli_kanallari(self, slug: str, limit: int = 25) -> list[dict]:
+        """Bir oyun/kategori altındaki canlı Kick kanallarını döndürür."""
         oturum = await self.oturum_al()
+        url = f"https://kick.com/stream/livestreams/en?subcategory={slug}&sort=desc&limit={limit}"
         try:
             async with oturum.get(
-                f"https://kick.com/api/v2/categories/{slug}",
-                headers={"Accept": "application/json"},
+                url,
+                headers={
+                    "Accept": "application/json",
+                    "Referer": "https://kick.com/",
+                },
             ) as yanit:
                 if yanit.status != 200:
                     return []
@@ -380,34 +385,32 @@ class KickAPI:
         except (aiohttp.ClientError, asyncio.TimeoutError):
             return []
 
-        adaylar: list = []
-        if isinstance(veri, dict):
-            for kaynak in (veri, veri.get("data") if isinstance(veri.get("data"), dict) else {}):
-                if not isinstance(kaynak, dict):
-                    continue
-                for anahtar in ("livestreams", "streams"):
-                    deger = kaynak.get(anahtar)
-                    if isinstance(deger, list):
-                        adaylar = deger
-                        break
-                if adaylar:
-                    break
+        adaylar = (veri or {}).get("data") if isinstance(veri, dict) else []
+        if not isinstance(adaylar, list):
+            return []
 
         sonuc = []
-        for item in adaylar[:limit]:
+        for item in adaylar:
             if not isinstance(item, dict):
                 continue
             kanal = item.get("channel") if isinstance(item.get("channel"), dict) else {}
             slug_adi = kanal.get("slug") or item.get("slug") or ""
             if not slug_adi:
                 continue
+            kullanici = kanal.get("user") if isinstance(kanal.get("user"), dict) else {}
+            etiketler = item.get("tags") or []
+            if not isinstance(etiketler, list):
+                etiketler = []
             sonuc.append({
                 "id": str(kanal.get("id") or item.get("channel_id") or ""),
+                "listing_channel_id": str(item.get("channel_id") or ""),
                 "slug": str(slug_adi),
-                "name": str(kanal.get("username") or kanal.get("slug") or slug_adi),
+                "name": str(kanal.get("username") or kullanici.get("username") or slug_adi),
                 "livestream_id": str(item.get("id") or ""),
-                "viewer_count": int(item.get("viewer_count") or 0),
-                "playback_url": item.get("playback_url") or "",
+                "viewer_count": int(item.get("viewer_count") or item.get("viewers") or 0),
+                "playback_url": item.get("playback_url") or kanal.get("playback_url") or "",
+                "language": str(item.get("language") or kullanici.get("language") or ""),
+                "tags": [str(etiket) for etiket in etiketler],
             })
         return sonuc
 

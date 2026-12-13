@@ -1698,7 +1698,11 @@ class DropMiner:
 
         en_iyi: Optional[KanalBilgisi] = None
         denenen = 0
-        random.shuffle(adaylar)
+        turkce_adaylar = [ch for ch in adaylar if self._kick_turkce_mi(ch)]
+        diger_adaylar = [ch for ch in adaylar if not self._kick_turkce_mi(ch)]
+        random.shuffle(turkce_adaylar)
+        random.shuffle(diger_adaylar)
+        adaylar = turkce_adaylar + diger_adaylar
         for ch in adaylar:
             login = str(ch.get("login") or "")
             if not login:
@@ -1774,13 +1778,33 @@ class DropMiner:
                     break
             return en_iyi
 
-        # Genel Kick drop: kategori altındaki canlı kanallardan rastgele birini seç
+        # Genel Kick drop: kategori altındaki canlı kanallardan seçim yap
         slug = (kampanya.oyun_slug or kampanya.oyun_adi or "rust").strip().lower()
         kanallar = await self.kick_api.kategori_canli_kanallari(slug)
-        random.shuffle(kanallar)
-        for canli in kanallar:
+        if not kanallar:
+            return None
+
+        # Türkçe kanallar öncelikli, gruplar içi rastgele
+        turkce_kanallar = [ch for ch in kanallar if self._kick_turkce_mi(ch)]
+        diger_kanallar = [ch for ch in kanallar if not self._kick_turkce_mi(ch)]
+        random.shuffle(turkce_kanallar)
+        random.shuffle(diger_kanallar)
+
+        for canli in turkce_kanallar + diger_kanallar:
+            login = str(canli.get("slug") or "")
+            if not login or self.kara_liste.get(login.lower(), 0) > time.monotonic():
+                continue
+            try:
+                dogrulanan = await self.kick_api.canli_kanal(login)
+            except Exception as e:  # noqa: BLE001
+                logger.debug(f"Kick kanalı doğrulanamadı ({login}): {e}")
+                dogrulanan = None
+            if dogrulanan:
+                canli = {**canli, **dogrulanan}
+            elif not canli.get("listing_channel_id") or not canli.get("livestream_id"):
+                continue
             return KanalBilgisi(
-                kanal_id=str(canli.get("id") or ""),
+                kanal_id=str(canli.get("listing_channel_id") or canli.get("id") or ""),
                 kanal_login=str(canli.get("slug") or ""),
                 kanal_adi=str(canli.get("name") or canli.get("slug") or ""),
                 broadcast_id=str(canli.get("livestream_id") or ""),
@@ -1815,7 +1839,6 @@ class DropMiner:
         2) Yayinda olan Genel Drop'lar (ilerleme yuzdesi yuksek olan once)
         """
         gecerli_kampanyalar = [k for k in kampanyalar if self.hedef_drop_al(k) is not None]
-
         def _secili_mi(k: "KampanyaOzet") -> bool:
             return any(d.drop_id in self.secili_drop_idleri for d in k.tamamlanmamis_droplar)
 
@@ -1839,6 +1862,14 @@ class DropMiner:
             kanal = await self._canli_kanal_bul(k)
             self._canli_isaretle(k.kampanya_id, kanal is not None)
             if kanal:
+                secili_drop = self.hedef_drop_al(k)
+                if self.secili_drop_idleri and secili_drop:
+                    self.secili_drop_idleri = [
+                        did for did in self.secili_drop_idleri
+                        if did == secili_drop.drop_id
+                    ]
+                elif not secili_drop:
+                    self.secili_drop_idleri = []
                 return k, kanal
 
         return None, None
@@ -1875,6 +1906,11 @@ class DropMiner:
                     self._ilerleme_guncelle(0, "Beklemede")
                     self._kanal_guncelle("")
                     await self._bekle_ile_kontrol(300)
+                    if self._hedef_degisti:
+                        self._hedef_degisti = False
+                        self.aktif_kampanya_id = None
+                        self._kick_genel_kanal = None
+                        self._kick_genel_kanal_bitis = 0.0
                     continue
 
                 if self.otomatik_talep:
@@ -1887,6 +1923,11 @@ class DropMiner:
                     self._ilerleme_guncelle(0, "Canlı kanal yok")
                     self._kanal_guncelle("")
                     await self._bekle_ile_kontrol(60)
+                    if self._hedef_degisti:
+                        self._hedef_degisti = False
+                        self.aktif_kampanya_id = None
+                        self._kick_genel_kanal = None
+                        self._kick_genel_kanal_bitis = 0.0
                     continue
 
                 self.aktif_drop = self.hedef_drop_al(kampanya)
@@ -1894,9 +1935,12 @@ class DropMiner:
                     continue
                 self.aktif_kampanya_id = kampanya.kampanya_id
                 self._canli_isaretle(kampanya.kampanya_id, True)
+                if self._hedef_degisti:
+                    self._hedef_degisti = False
 
                 self._log(f"Hedef seçildi: {self.aktif_drop.drop_adi} ({kampanya.kampanya_adi})")
                 self.izlenen_kanal = kanal
+                self._hedef_degisti = False
                 tip_metin = "Streamer Drops" if kampanya.streamer_drop else "General Drops"
                 self._kanal_guncelle(f"{kanal.kanal_adi} ({kanal.izleyici_sayisi} izleyici) [{tip_metin}]")
                 self._log(f"İzleniyor [{tip_metin}]: {kanal.kanal_adi}")
@@ -1931,11 +1975,12 @@ class DropMiner:
                     dongu_saniye = 0
                     bekleme_kalan = float(max(1, self.istek_araligi))
                     while bekleme_kalan > 0 and self._calisma_durumu:
-                        if self._hedef_degisti:
-                            break
                         await asyncio.sleep(min(1.0, bekleme_kalan))
                         bekleme_kalan -= 1.0
                         dongu_saniye += 1
+
+                        if self._hedef_degisti:
+                            break
 
                         # Her 10 saniyede bir hızlı kontrol yaparak dakika artışını gecikmesiz algıla
                         if dongu_saniye % 10 == 0:
@@ -1994,6 +2039,9 @@ class DropMiner:
                         platform_adi = "Kick" if kanal.platform == "kick" else "Twitch"
                         if not kampanya.streamer_drop:
                             self.kara_liste[kanal.kanal_login.lower()] = time.monotonic() + 1800
+                            if kanal.platform == "kick":
+                                self._kick_genel_kanal = None
+                                self._kick_genel_kanal_bitis = 0.0
                             self._log(f"{kanal.kanal_adi} kanalında 4 dakikadır {platform_adi} ilerleme saymıyor. Başka bir kanal deneniyor...")
                             break
                         if time.monotonic() - son_uyari > 300:
