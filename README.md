@@ -39,7 +39,7 @@ Twitch ve Kick üzerinde Rust drop'larını otomatik izleyen masaüstü uygulama
 
 ## Kurulum
 
-Hazır sürüm: Releases sayfasından `TKdropminer.exe` dosyasını indirip çalıştırın (tek dosya, kurulum gerekmez).
+Hazır sürüm: [Releases](https://github.com/EymenAkcan/Twitch-Kick-DropMiner/releases) sayfasından `TKdropminer.exe` dosyasını indirip çalıştırın (tek dosya, kurulum gerekmez).
 
 Kaynaktan:
 
