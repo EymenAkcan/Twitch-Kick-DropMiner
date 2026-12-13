@@ -99,6 +99,9 @@ class DropMinerGUI:
         self._kapaniyor = False
         self._platform_filtre = self.ayarlar.platform_filtre
         self._son_kampanyalar: list[KampanyaOzet] = []
+        # Hesap durum etiketleri: metin yerine çeviri anahtarı saklanır ki dil
+        # değişince yeniden çevrilebilsin. Varsayılan: bağlı değil.
+        self._durum_anahtari: dict[str, str] = {"twitch": "bagli_degil", "kick": "bagli_degil"}
 
         self._pencere_simgesi_ayarla()
         self._tema_uygula()
@@ -113,7 +116,7 @@ class DropMinerGUI:
             # Kayıtlı token her açılışta kendiliğinden doğrulanır; mining'in başlaması "Otomatik başlat" ayarına bağlı
             self.root.after(500, self._token_dogrula)
         else:
-            self.giris_durumu.configure(text=t("hesap_girili_degil"), foreground="orange")
+            self._durum_ayarla("twitch", "bagli_degil", "red")
             self._log_yaz(t("hesap_girili_degil_ipucu"))
             self._log_yaz(t("token_gerekli"))
 
@@ -494,6 +497,30 @@ class DropMinerGUI:
             kayitli = token_yukle()
             if kayitli:
                 self.token_girdi.insert(0, kayitli)
+
+    def _durum_ayarla(self, platform: str, anahtar: str, renk: str) -> None:
+        """Hesap durum etiketini anahtar+renkle ayarlar; dil değişince yeniden çevrilir."""
+        self._durum_anahtari[platform] = anahtar
+        try:
+            etiket = self.giris_durumu if platform == "twitch" else self.kick_durumu
+            if etiket is not None and etiket.winfo_exists():
+                etiket.configure(text=t(anahtar), foreground=renk)
+        except (tk.TclError, AttributeError):
+            pass
+
+    def _durumlari_yenile(self) -> None:
+        """Durum etiketlerini aktif dile göre yeniden yazar (dil değişiminde)."""
+        renkler = {
+            "bagli": "green",
+            "dogrulaniyor": "orange",
+            "bagli_degil": "red",
+            "hesap_girili_degil": "orange",
+            "giris_basarisiz": "red",
+            "baglanti_hatasi": "red",
+        }
+        for platform in ("twitch", "kick"):
+            anahtar = self._durum_anahtari.get(platform, "bagli_degil")
+            self._durum_ayarla(platform, anahtar, renkler.get(anahtar, "red"))
 
     def _hesap_uyarisini_guncelle(self) -> None:
         """Token eksikse hesap panelinde uyarı gösterir."""
@@ -1220,13 +1247,13 @@ class DropMinerGUI:
         )
         twitch_var = bool(token_yukle())
         kick_var = bool(kick_token_yukle())
-        self.giris_durumu.configure(
-            text=t("dogrulaniyor") if twitch_var else t("bagli_degil"),
-            foreground="orange" if twitch_var else "red",
+        self._durum_ayarla(
+            "twitch", "dogrulaniyor" if twitch_var else "bagli_degil",
+            "orange" if twitch_var else "red",
         )
-        self.kick_durumu.configure(
-            text=t("dogrulaniyor") if kick_var else t("bagli_degil"),
-            foreground="orange" if kick_var else "red",
+        self._durum_ayarla(
+            "kick", "dogrulaniyor" if kick_var else "bagli_degil",
+            "orange" if kick_var else "red",
         )
         for platform in ("twitch", "kick"):
             if platform in self._platform_kanal:
@@ -1261,7 +1288,7 @@ class DropMinerGUI:
             return
 
         self.kick_btn.configure(state="disabled")
-        self.kick_durumu.configure(text=t("dogrulaniyor"), foreground="orange")
+        self._durum_ayarla("kick", "dogrulaniyor", "orange")
         self._log_yaz(t("kick_token_dogrulaniyor"))
 
         nesil = self._hesap_nesli
@@ -1278,7 +1305,7 @@ class DropMinerGUI:
 
                 def _basari() -> None:
                     self._giris_yapildi = True
-                    self.kick_durumu.configure(text=t("bagli"), foreground="green")
+                    self._durum_ayarla("kick", "bagli", "green")
                     self.kick_btn.configure(state="normal")
                     self._baslat_dugmeleri_guncelle()
                     self.yenile_btn.configure(state="normal")
@@ -1300,7 +1327,7 @@ class DropMinerGUI:
                 await kick.kapat()
 
                 def _hata() -> None:
-                    self.kick_durumu.configure(text=t("giris_basarisiz"), foreground="red")
+                    self._durum_ayarla("kick", "giris_basarisiz", "red")
                     self.kick_btn.configure(state="normal")
                 self._gui_kuyruk.put(_hata)
                 self._log_yaz(hata or t("kick_token_gecersiz"))
@@ -1636,7 +1663,7 @@ class DropMinerGUI:
             return
 
         self.dogrula_btn.configure(state="disabled")
-        self.giris_durumu.configure(text=t("dogrulaniyor"), foreground="orange")
+        self._durum_ayarla("twitch", "dogrulaniyor", "orange")
         self._log_yaz(t("token_dogrulaniyor_log"))
 
         nesil = self._hesap_nesli
@@ -1654,9 +1681,7 @@ class DropMinerGUI:
 
                     def _basari() -> None:
                         self._giris_yapildi = True
-                        self.giris_durumu.configure(
-                            text=t("bagli"), foreground="green"
-                        )
+                        self._durum_ayarla("twitch", "bagli", "green")
                         self.dogrula_btn.configure(state="normal")
                         self._baslat_dugmeleri_guncelle()
                         self.yenile_btn.configure(state="normal")
@@ -1681,13 +1706,13 @@ class DropMinerGUI:
                 else:
                     await api.kapat()
                     def _hata() -> None:
-                        self.giris_durumu.configure(text=t("giris_basarisiz"), foreground="red")
+                        self._durum_ayarla("twitch", "giris_basarisiz", "red")
                         self.dogrula_btn.configure(state="normal")
                     self._gui_kuyruk.put(_hata)
                     self._log_yaz(hata_mesaji or t("token_gecersiz"))
             except Exception as e:
                 def _istisna() -> None:
-                    self.giris_durumu.configure(text=t("baglanti_hatasi"), foreground="red")
+                    self._durum_ayarla("twitch", "baglanti_hatasi", "red")
                     self.dogrula_btn.configure(state="normal")
                 self._gui_kuyruk.put(_istisna)
                 self._log_yaz(t("baglanti_hatasi_log", hata=e))
@@ -2294,10 +2319,6 @@ class DropMinerGUI:
 
     def _arayuzu_yenile(self) -> None:
         """Dil değiştiğinde arayüzü mevcut durumu koruyarak yeniden kurar."""
-        durum_metni = self.giris_durumu.cget("text")
-        durum_rengi = self.giris_durumu.cget("foreground")
-        kick_durum_metni = self.kick_durumu.cget("text")
-        kick_durum_rengi = self.kick_durumu.cget("foreground")
         twitch_girdi = self.token_girdi.get()
         kick_girdi = self.kick_token_girdi.get()
         for bilesen in self.root.winfo_children():
@@ -2309,8 +2330,8 @@ class DropMinerGUI:
             girdi.delete(0, tk.END)
             if deger:
                 girdi.insert(0, deger)
-        self.giris_durumu.configure(text=durum_metni, foreground=durum_rengi)
-        self.kick_durumu.configure(text=kick_durum_metni, foreground=kick_durum_rengi)
+        # Durum metinlerini ham metin olarak kopyalamak yerine aktif dilde yeniden çevir.
+        self._durumlari_yenile()
         self._hesap_uyarisini_guncelle()
         self._baslat_dugmeleri_guncelle()
         if self.api is not None or self.kick_api is not None:
