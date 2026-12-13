@@ -1,89 +1,142 @@
 # TKdropminer
 
-Twitch ve Kick üzerinde Rust drop'larını otomatik izleyen masaüstü uygulaması (Python + tkinter).
+Automatic Twitch and Kick drop miner for Rust - a single-file Windows desktop app.
+
+Twitch and Kick drops progress on their own while you are away. TKdropminer finds the active campaigns, watches the right channel for you, shows the real server-side progress and handles daily Kick chests - Twitch and Kick can run at the same time.
+
+Türkçe
+
+Rust için Twitch ve Kick drop madenciliği - tek dosyalık Windows masaüstü uygulaması.
+
+Sen yokken Twitch ve Kick drop'ları kendi kendine ilerler. TKdropminer aktif kampanyaları bulur, doğru kanalı senin yerine izler, gerçek sunucu ilerlemesini gösterir ve günlük Kick sandıklarını yönetir - Twitch ve Kick aynı anda çalışabilir.
 
 > **Uyarı / Disclaimer**
 > Bu araç Twitch ve Kick Kullanım Koşulları'na aykırı olabilir. Otomatik izleme, platformlar tarafından yapay görüntüleme olarak değerlendirilebilir ve hesabınız askıya alınabilir. Kullanım tamamen sizin sorumluluğunuzdadır; hesabınızı kendi riskinizle kullanın. Token'ınızı kimseyle paylaşmayın.
+>
+> Automating watch time may violate the Twitch/Kick Terms of Service and could get your account suspended. Use at your own risk. Never share your auth token.
 
 ![TKdropminer arayüzü](docs/ekran.png)
 
-## Özellikler
+## Compatibility / Uyumluluk
 
-- Twitch ve Kick hesaplarını aynı arayüzden, ayrı kartlarda bağlama; token girişi ana ekrandaki hesap satırlarındadır
-- Twitch ve Kick için ayrı **Başlat** düğmeleri; iki platform aynı anda çalışabilir
-- Platformlar renkleriyle ayrılır: Twitch mor, Kick yeşil; ayrı ilerleme çubukları ve durum satırları
-- Vurgu rengi Ayarlar'dan seçilebilir: mavi, mor, yeşil, turuncu, kırmızı
-- Twitch ve Kick işlemleri ayrı gruplarda: Twitch'te **Drop Sayfası** ve **Dropları Talep Et** (Facepunch hesap bağlama), Kick'te sandık/ödül penceresi, **Drop Sayfası** ve **Dropları Talep Et**
-- **Kick Sandık & Ödüller**: günlük sandık görevleri, açılmamış sandıklar ve hesaba geçmiş ödüller görüntülenir; görev ödülü talep edilebilir ve sandıklar açılabilir
-- Kick sandık görevleri drop kampanyaları listesinde **Kick** olarak görünür; ilerleme Kick API'sinden gelir ve alınmış görevler listeden kaldırılır
-- Kick izlenirken Türkçe yayın yapan kanallar tercih edilir (kanal dili/etiketleri `tr`, `türkçe`, `turkish` ise öne alınır)
-- Drop listesini Tümü / Twitch / Kick olarak filtreleme; seçim hatırlanır
-- Kategori listesinden oyun seçimi; varsayılan olarak yalnızca Rust açıktır, Ctrl ile birden fazla kategori seçilebilir
-- Drop seçim listesinden izlenecek drop'u elle seçme ("Seçileni İzle") veya otomatik seçime dönme
-- **Aktif Drop Bul**: canlı kanalları ve seçili kategorileri tarayarak yeni/aktif drop kampanyalarını bulur
-- Gerçek drop ilerlemesi (Twitch envanteri + Kick `/drops/progress`), sahte yüzde yok
-- Twitch'te HLS akışını izleyerek dakika ilerletme; %100 olan droplar Twitch bölümündeki **Dropları Talep Et** (twitch.facepunch.com/connect#account) ve envanter sayfasından elle talep edilir
-- Kick izleme süresi arka planda viewer WebSocket oturumu ile Kick'e bildirilir; sandık ve drop ilerlemesi sunucudan doğrulanır
-- Twitch bot koruması (integrity) talebi engellerse envanter sayfası açılır ve drop tek tıkla alınabilir
-- Kick'te talep reddedilirse nedeni logda gösterilir; örneğin Rust ödülleri için Kick hesabının `kick.facepunch.com` üzerinden oyun hesabına bağlı olması gerekir
-- "Talep Rehberi" düğmesi Twitch, Kick ve Facepunch hesap bağlama/talep adımlarını ayrıntılı gösterir
-- Kick izleme, viewer WebSocket oturumu ile çalışır; ilerleme her zaman sunucudan doğrulanır
-- Token girilmediği sürece tablo ve drop listesi boş kalır; token silinince ilgili platform anında devre dışı olur
-- Offline yayıncıların drop'ları listede kalır
-- Kapatınca sistem tepsisinde (görev çubuğu bildirim alanı) çalışmaya devam eder; simgeye tıklayınca pencere geri açılır
-- Yenilemede ilerleme sıfırlanmaz
-- Türkçe / İngilizce arayüz, karanlık / açık / sistem teması
-- Pencere varsayılan olarak tam ekran (büyütülmüş) açılır; Ayarlar'dan kapatılabilir
-- Yeşil ilerleme göstergeleri, çalışma durumu göstergesi, isteğe bağlı arka planda çalışma
-- Ayarlar; tema, dil ve tepsi davranışını içerir
+- Windows 10/11, single `TKdropminer.exe` - no installation, no Python needed
+- Twitch `auth-token` and Kick `session_token` (both optional; each platform works alone)
+- Türkçe
 
-## Kurulum
+- Windows 10/11, tek `TKdropminer.exe` - kurulum yok, Python gerekmez
+- Twitch `auth-token` ve Kick `session_token` (ikisi de opsiyonel; her platform tek başına çalışır)
 
-Hazır sürüm: [Releases](https://github.com/EymenAkcan/Twitch-Kick-DropMiner/releases) sayfasından `TKdropminer.exe` dosyasını indirip çalıştırın (tek dosya, kurulum gerekmez).
+## Features / Özellikler
 
-Kaynaktan:
+- Separate Twitch and Kick start buttons; both platforms can mine at the same time
+- Real progress from the server (Twitch inventory + Kick `/drops/progress`), never a fake percentage
+- Turkish streamers are preferred on Kick when the channel language/tags are `tr`, `türkçe`, `turkish`
+- Platform filter (All / Twitch / Kick) and game categories; Rust is selected by default, Ctrl adds more
+- Pick a specific drop from the drop list ("Watch Selected") or let the app choose automatically
+- **Find Active Drops** scans live channels and selected categories for new campaigns
+- Campaigns are refreshed silently every 5 minutes while mining, so new drops appear without stopping the watch
+- New campaigns are discovered from the Twitch inventory, ViewerDropsDashboard and live channel scans
+- Twitch watch time advances through the HLS stream; 100% drops open the inventory/claim page for a single click
+- Kick watch time is reported in the background through Kick's viewer WebSocket session
+- **Chests & Rewards**: daily Kick chest challenges, unopened chests and earned rewards; claim and unbox from one window
+- Unclaimed Kick challenges also appear in the Kick section of the campaign list; claimed ones are hidden
+- Offline streamer drops stay visible, progress is never reset by a refresh
+- Tokens are entered on the main account rows; without a token the tables stay hidden
+- System tray: closing keeps the app running in the notification area, clicking the icon restores the window maximized
+- Turkish / English interface, dark / light / system theme, five accent colours
+- Türkçe
+
+- Ayrı Twitch ve Kick başlat düğmeleri; iki platform aynı anda mining yapabilir
+- Gerçek sunucu ilerlemesi (Twitch envanteri + Kick `/drops/progress`), sahte yüzde yok
+- Kick'te kanal dili/etiketleri `tr`, `türkçe`, `turkish` ise Türkçe yayıncılar tercih edilir
+- Platform filtresi (Tümü / Twitch / Kick) ve oyun kategorileri; varsayılan Rust, Ctrl ile çoklu seçim
+- Drop listesinden belirli bir drop seçme ("Seçileni İzle") veya otomatik seçim
+- **Aktif Drop Bul** canlı kanalları ve seçili kategorileri tarayarak yeni kampanyaları bulur
+- İzleme sürerken kampanyalar 5 dakikada bir sessizce yenilenir; yeni droplar izlemeyi bozmadan listeye girer
+- Yeni kampanyalar Twitch envanteri, ViewerDropsDashboard ve canlı kanal taramasından keşfedilir
+- Twitch izleme süresi HLS akışıyla ilerler; %100 droplar tek tık için envanter/talep sayfasını açar
+- Kick izleme süresi arka planda viewer WebSocket oturumu ile bildirilir
+- **Sandık & Ödüller**: günlük Kick sandık görevleri, açılmamış sandıklar ve kazanılmış ödüller; talep ve açma tek pencerede
+- Talep edilmemiş Kick görevleri kampanya listesinde Kick olarak görünür; alınmış olanlar gizlenir
+- Offline yayıncı dropları listede kalır, yenileme ilerlemeyi sıfırlamaz
+- Token'lar ana ekrandaki hesap satırlarından girilir; token yoksa tablo gizli kalır
+- Sistem tepsisi: kapatınca bildirim alanında çalışmaya devam eder, simgeye tıklayınca pencere tam ekran döner
+- Türkçe / İngilizce arayüz, karanlık / açık / sistem teması, beş vurgu rengi
+
+## Buttons / Düğmeler
+
+Group / Grup | Button / Düğme | What it does / Ne yapar
+--- | --- | ---
+Watching / İzleme | Start Twitch / Twitch Başlat | Starts the Twitch miner / Twitch madenciliğini başlatır
+Watching / İzleme | Start Kick / Kick Başlat | Starts the Kick miner / Kick madenciliğini başlatır
+Watching / İzleme | Stop / Durdur | Stops both miners / iki madenciliği durdurur
+General / Genel | Refresh Campaigns / Kampanyaları Yenile | Reloads campaigns from the platforms / kampanyaları platformlardan yeniler
+General / Genel | Find Active Drops / Aktif Drop Bul | Scans live channels for new campaigns / canlı kanalları tarar
+Twitch | Drops Page / Drop Sayfası | Opens the Twitch drop inventory / Twitch drop envanterini açar
+Twitch | Claim Drops / Dropları Talep Et | Opens twitch.facepunch.com/connect#account
+Kick | Chests & Rewards / Sandık & Ödüller | Daily challenges, chests and rewards / günlük görev, sandık ve ödüller
+Kick | Drops Page / Drop Sayfası | Opens Kick drops campaigns / Kick drop kampanyalarını açar
+Kick | Claim Drops / Dropları Talep Et | Opens kick.facepunch.com/connect#account
+
+## Installation / Kurulum
+
+1. Download `TKdropminer.exe` from [Releases](https://github.com/EymenAkcan/Twitch-Kick-DropMiner/releases)
+2. Run it - no installation needed
+3. Paste your Twitch and/or Kick token into the account rows and press Connect
+4. Select your game categories and press Start Twitch / Start Kick
+
+Türkçe
+
+1. [Releases](https://github.com/EymenAkcan/Twitch-Kick-DropMiner/releases) sayfasından `TKdropminer.exe` indir
+2. Çalıştır - kurulum gerekmez
+3. Twitch ve/veya Kick token'ını hesap satırına yapıştırıp Bağlan'a bas
+4. Oyun kategorilerini seç ve Twitch Başlat / Kick Başlat'a bas
+
+From source / Kaynaktan:
 
 ```bat
 pip install -r requirements.txt
 python src\main.py
 ```
 
-Exe oluşturma:
+## Token nasıl alınır? / How to get a token?
+
+**Twitch:** Tarayıcıda twitch.tv'ye giriş yap → `F12` → Application → Local Storage → `https://www.twitch.tv` → `auth-token` değerini kopyala → ana ekrandaki Twitch satırında "Yapıştır" → "Bağlan".
+
+**Kick:** kick.com'a giriş yap → `F12` → Application → Cookies → `https://kick.com` → `session_token` değerini kopyala → ana ekrandaki Kick satırında "Yapıştır" → "Bağlan".
+
+**Twitch:** Log in to twitch.tv → `F12` → Application → Local Storage → `https://www.twitch.tv` → copy the `auth-token` value → click "Paste" on the Twitch row → "Connect".
+
+**Kick:** Log in to kick.com → `F12` → Application → Cookies → `https://kick.com` → copy the `session_token` value → click "Paste" on the Kick row → "Connect".
+
+## Notes / Notlar
+
+- Twitch bot protection (integrity) may block automatic claiming; the app opens the inventory page so one manual click claims the drop.
+- Rust rewards require linking your account at `twitch.facepunch.com` or `kick.facepunch.com`.
+- `settings.json`, `auth.json` and `kampanya_cache.json` are created next to the exe and stay out of the repository.
+- Türkçe
+
+- Twitch bot koruması (integrity) otomatik talebi engelleyebilir; uygulama envanter sayfasını açar, tek tıkla alınır.
+- Rust ödülleri için hesabını `twitch.facepunch.com` veya `kick.facepunch.com` üzerinden bağlaman gerekir.
+- `settings.json`, `auth.json` ve `kampanya_cache.json` exe'nin yanında oluşur ve depoya girmez.
+
+## Klasör yapısı / Project layout
+
+```
+src\        Kaynak kod / Source code
+veri\       Facepunch kampanya veritabanı ve simgeler / Facepunch campaign database and icons
+docs\       Ekran görüntüleri / Screenshots
+```
+
+## Build / Derleme
 
 ```bat
-pip install pyinstaller
-pyinstaller TKdropminer.spec
+pip install -r requirements.txt pyinstaller
+python -m PyInstaller TKdropminer.spec --noconfirm
 ```
 
-## Token nasıl alınır?
+The single-file exe is written to `dist\TKdropminer.exe` and includes Python, tkinter and the data files.
 
-**Twitch:** Tarayıcıda twitch.tv'ye giriş yapın → `F12` → Application → Local Storage → `https://www.twitch.tv` → `auth-token` değerini kopyalayın → ana ekrandaki Twitch satırında "Yapıştır" düğmesine basıp "Bağlan" deyin.
-
-**Kick:** kick.com'a giriş yapın → `F12` → Application → Cookies → `https://kick.com` → `session_token` değerini kopyalayın → ana ekrandaki Kick satırında "Yapıştır" düğmesine basıp "Bağlan" deyin.
-
-Token'lar `auth.json` dosyasında saklanır ve `.gitignore` ile depo dışında tutulur.
-
-## Klasör yapısı
-
-```
-src\        Kaynak kod
-veri\       Paketlenen veri dosyası (Facepunch kampanya veritabanı) ve simgeler
-docs\       Ekran görüntüleri
-```
-
-Çalışma zamanında yanında oluşan `settings.json`, `auth.json` ve `kampanya_cache.json` kişisel veridir; `.gitignore` ile depo dışında tutulur ve sürüm paketine dahil edilmez.
-
-## English
-
-TKdropminer is a desktop tool that automatically watches Rust Twitch/Kick drops. It supports both platforms with separate start buttons, shows real server-side progress, and helps you claim completed drops. The drop list can be filtered by platform (All / Twitch / Kick) and by game category (Rust is selected by default, other categories can be added with Ctrl). "Find Active Drops" scans live channels and selected categories for new campaigns, and a "Claim Guide" button walks through linking Twitch/Kick/Facepunch accounts and claiming rewards. Each platform group has its own "Drops Page" button (Twitch inventory / Kick campaigns) and a "Claim Drops" button that opens the Facepunch account linking page (twitch.facepunch.com or kick.facepunch.com, #account). Kick account chests and challenge rewards are handled in the "Chests & Rewards" window, which lists daily chest challenges, unopened chests and earned rewards and lets you claim or open them. Unclaimed Kick challenges also appear in the Kick section of the campaign list with live progress; claimed ones are hidden. When watching Kick, channels broadcasting in Turkish are preferred based on language/tags, and watch time is reported in the background through Kick's viewer WebSocket session. Tokens are entered on the account rows of the main screen; if no token is present the tables stay hidden. Because Twitch's bot protection may block automatic claiming, the app opens the inventory page and a single manual click claims the drop. Interface is available in Turkish and English. When closed, it keeps running in the Windows system tray; click the tray icon to reopen the window.
-
-## Release notes
-
-- Single-file `TKdropminer.exe`, no installation required.
-- Settings, tokens and the campaign cache stay next to the executable (`settings.json`, `auth.json`, `kampanya_cache.json`) and are never committed to the repository.
-
-**Warning:** Automating watch time may violate the Twitch/Kick Terms of Service and could get your account suspended. Use at your own risk. Never share your auth token.
-
-## Lisans
+## Lisans / License
 
 MIT - bkz. [LICENSE](LICENSE).
