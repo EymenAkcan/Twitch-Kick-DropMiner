@@ -191,6 +191,8 @@ class DropMiner:
         self.manuel_alinanlar: set[str] = set()
         self._yukleme_kilidi = asyncio.Lock()
         self._son_tarama = 0.0
+        # İzleme sırasında kampanya listesini sessizce yenileme aralığı (saniye).
+        self._kampanya_yenileme_araligi = 300.0
         self._dashboard_atla_bitis = 0.0
         self._dashboard_bos_loglandi = False
         self._son_alinan_sayi = -1
@@ -1913,6 +1915,7 @@ class DropMiner:
                 son_sunucu_dk = self.aktif_drop.mevcut_dakika
                 son_artis = time.monotonic()
                 son_uyari = 0.0
+                son_kampanya_yenileme = time.monotonic()
 
                 while self._calisma_durumu:
                     if self._hedef_degisti:
@@ -1972,6 +1975,22 @@ class DropMiner:
                         self._hedef_degisti = False
                         self._log(t("log_secim_degisti"))
                         break
+
+                    # İzleme sürerken yeni kampanyaları da keşfet (varsayılan 5 dakikada bir
+                    # sessiz yenileme). Böylece yeni gelen droplar beklemeden listeye girer.
+                    if time.monotonic() - son_kampanya_yenileme >= self._kampanya_yenileme_araligi:
+                        son_kampanya_yenileme = time.monotonic()
+                        await self.kampanyalari_yukle(sessiz=True)
+                        kampanya = next(
+                            (k for k in self.kampanyalar if k.kampanya_id == kampanya.kampanya_id),
+                            kampanya,
+                        )
+                        aktif_kampanyalar = [
+                            k for k in self.kampanyalar
+                            if self.kategori_uygun(k)
+                            and self.hedef_platform in ("hepsi", k.platform)
+                            and self.hedef_drop_al(k) is not None
+                        ]
 
                     # Twitch envanterinden dakikayı anında (50ms) senkronize et
                     await self.hizli_envanter_guncelle()
