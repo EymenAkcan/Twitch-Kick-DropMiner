@@ -897,14 +897,12 @@ class DropMinerGUI:
         self.ilerleme_etiketi = self._platform_yuzde["twitch"]
 
     def _kontrol_paneli_olustur(self, parent: ttk.Frame) -> None:
-        """Platforma özel ve genel denetim düğmelerini iki sırada oluşturur."""
+        """Platforma özel ve genel denetim düğmelerini tek sırada oluşturur."""
         cerceve = ttk.Frame(parent)
         cerceve.pack(fill=tk.X, pady=(0, 5))
 
         satir = ttk.Frame(cerceve)
         satir.pack(fill=tk.X)
-        satir2 = ttk.Frame(cerceve)
-        satir2.pack(fill=tk.X, pady=(4, 0))
 
         # --- İzleme: platform başına ayrı başlat ---
         izleme = ttk.LabelFrame(satir, text=t("ayarlar_izleme"), padding=(6, 4))
@@ -943,8 +941,8 @@ class DropMinerGUI:
         )
         self.aktif_btn.pack(side=tk.LEFT, padx=(0, 4))
 
-        # --- Twitch işlemleri (ikinci sıra) ---
-        twitch = ttk.LabelFrame(satir2, text="Twitch", padding=(6, 4))
+        # --- Twitch işlemleri ---
+        twitch = ttk.LabelFrame(satir, text="Twitch", padding=(6, 4))
         twitch.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 6))
         self.twitch_drop_btn = ttk.Button(
             twitch, text=t("drop_sayfasi"), style="Twitch.TButton",
@@ -957,8 +955,8 @@ class DropMinerGUI:
         )
         self.twitch_talep_btn.pack(side=tk.LEFT)
 
-        # --- Kick işlemleri (ikinci sıra) ---
-        kick = ttk.LabelFrame(satir2, text="Kick", padding=(6, 4))
+        # --- Kick işlemleri ---
+        kick = ttk.LabelFrame(satir, text="Kick", padding=(6, 4))
         kick.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 6))
         self.kick_odul_btn = ttk.Button(
             kick, text=t("kick_sandik_oduller"), style="Kick.TButton",
@@ -977,7 +975,7 @@ class DropMinerGUI:
         self.kick_talep_btn.pack(side=tk.LEFT)
 
         # --- İstek aralığı / otomatik başlat ---
-        ayar = ttk.LabelFrame(satir2, text=t("ayarlar"), padding=(6, 4))
+        ayar = ttk.LabelFrame(satir, text=t("ayarlar"), padding=(6, 4))
         ayar.pack(side=tk.LEFT, fill=tk.Y)
         ttk.Label(ayar, text=t("istek_araligi")).pack(side=tk.LEFT, padx=(0, 5))
         self.aralik_var = tk.StringVar(value=str(self.ayarlar.istek_araligi_saniye))
