@@ -131,6 +131,34 @@ class KampanyaOzet:
     platform: str = "twitch"
 
     @property
+    def baslangic_dt(self) -> Optional[datetime]:
+        """Kampanya başlangıç zamanı (UTC) veya ayrıştırılamıyorsa None."""
+        if not self.baslangic:
+            return None
+        try:
+            bas = datetime.fromisoformat(str(self.baslangic).replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        if bas.tzinfo is None:
+            bas = bas.replace(tzinfo=timezone.utc)
+        return bas
+
+    @property
+    def kilitli(self) -> bool:
+        """Kampanya henüz başlamadı mı? (başlangıç tarihi gelecekteyse kilitli)"""
+        bas = self.baslangic_dt
+        return bas is not None and bas > datetime.now(timezone.utc)
+
+    @property
+    def kilit_kalan_saniye(self) -> Optional[float]:
+        """Kilitli kampanyanın açılışına kalan saniye; açık veya tarihsizse None."""
+        bas = self.baslangic_dt
+        if bas is None:
+            return None
+        kalan = (bas - datetime.now(timezone.utc)).total_seconds()
+        return kalan if kalan > 0 else None
+
+    @property
     def tamamlanmamis_droplar(self) -> list[DropBilgisi]:
         return [
             d for d in self.droplar
@@ -146,6 +174,8 @@ class KampanyaOzet:
 
     @property
     def hedef_drop(self) -> Optional[DropBilgisi]:
+        if self.kilitli:
+            return None
         droplar = self.tamamlanmamis_droplar
         if not droplar:
             return None
@@ -223,6 +253,8 @@ class DropMiner:
 
     def hedef_drop_al(self, kampanya: "KampanyaOzet") -> Optional[DropBilgisi]:
         """Kampanya icin izlenecek drop'u dondurur; kullanici secimi varsa ona oncelik verir."""
+        if kampanya.kilitli:
+            return None
         adaylar = kampanya.tamamlanmamis_droplar
         if not adaylar:
             return None
@@ -790,6 +822,19 @@ class DropMiner:
                 if kid and kid not in api_idleri:
                     tum_kampanyalar.append(k)
 
+            # twitch.facepunch.com sayfasındaki güncel/yaklaşan kampanyalar (kilitli olanlar
+            # dahil). Twitch API'si henüz başlamamış kampanyaları döndürmez.
+            try:
+                fp_online = await self.api.facepunch_twitch_kampanyalari_getir()
+            except Exception as e:  # noqa: BLE001
+                logger.debug(f"facepunch twitch sayfa hatasi: {e}")
+                fp_online = []
+            for k in fp_online:
+                kid = k.get("id")
+                if kid and kid not in api_idleri:
+                    tum_kampanyalar.append(k)
+                    api_idleri.add(kid)
+
             # Hem API hem yerel dosyadan gelen listeyi normalize et ve None/geçersiz elemanları temizle
             tum_kampanyalar = [
                 k for k in self._facepunch_verisi_normalize(tum_kampanyalar or [])
@@ -1000,6 +1045,15 @@ class DropMiner:
         def _kalite(k: "KampanyaOzet") -> tuple:
             return (bool(k.bitis), len(_kanal_seti(k)), k.en_yuksek_ilerleme)
 
+        def _ad_anahtar(ad: str) -> str:
+            """Aynı etkinliğin 'Twitch X' / 'X' gibi ad farklarını eşitler."""
+            a = " ".join(str(ad or "").strip().lower().split())
+            for onek in ("twitch ", "kick "):
+                if a.startswith(onek):
+                    a = a[len(onek):].strip()
+                    break
+            return a
+
         # Aynı adlı kampanyalarda yayıncı listeleri kesişiyorsa (ör. "fancyorb, ledoo" ile "ledoo")
         # aynı kampanya sayılır: tek satıra indirilir, yayıncı listeleri birleştirilir.
         gruplar: list[KampanyaOzet] = []
@@ -1013,14 +1067,14 @@ class DropMiner:
                         continue
                 except ValueError:
                     pass
-            ad = k.kampanya_adi.strip().lower()
+            ad = _ad_anahtar(k.kampanya_adi)
             kanallar = _kanal_seti(k)
             hedef = None
             for g in gruplar:
                 if g.platform != k.platform:
                     continue
                 gk = _kanal_seti(g)
-                ayni_ad = g.kampanya_adi.strip().lower() == ad
+                ayni_ad = _ad_anahtar(g.kampanya_adi) == ad
                 kanal_ortak = bool(kanallar & gk)
                 if ayni_ad:
                     if (not kanallar and not gk) or kanal_ortak:
@@ -1084,7 +1138,7 @@ class DropMiner:
                     if oturum_bilgi and isinstance(oturum_bilgi, dict):
                         d_id = oturum_bilgi.get("dropID")
                         dakika = oturum_bilgi.get("currentMinutesWatched", 0)
-                        target_drop = self.drop_bul(d_id) if d_id else self.aktif_drop
+                        target_drop = (self.drop_bul(d_id) if d_id else None) or self.aktif_drop
                         if target_drop and dakika > target_drop.mevcut_dakika:
                             target_drop.mevcut_dakika = self._en_yuksek_kaydet(target_drop.drop_id, dakika)
                             target_drop.izlenen_saniye = 0
@@ -1109,6 +1163,21 @@ class DropMiner:
                                 drop_inst_id = self_edge.get("dropInstanceID")
 
                                 target_drop = self.drop_bul(d_id)
+                                if target_drop is None:
+                                    # Sayfadan alınan kampanyanın drop id'si geçici olabilir;
+                                    # kampanya + drop adıyla gerçek ilerlemeye eşle.
+                                    k_adi = str(kamp_raw.get("name") or "").strip().lower()
+                                    d_adi = str(d_raw.get("name") or "").strip().lower()
+                                    if k_adi and d_adi:
+                                        for _k in self.kampanyalar:
+                                            if _k.platform != "twitch" or _k.kampanya_adi.strip().lower() != k_adi:
+                                                continue
+                                            for _d in _k.droplar:
+                                                if _d.drop_adi.strip().lower() == d_adi:
+                                                    target_drop = _d
+                                                    break
+                                            if target_drop is not None:
+                                                break
                                 if target_drop:
                                     if dakika > target_drop.mevcut_dakika:
                                         target_drop.mevcut_dakika = self._en_yuksek_kaydet(target_drop.drop_id, dakika)
@@ -1871,7 +1940,13 @@ class DropMiner:
                     self._log(t("log_aktif_yok"))
                     self._ilerleme_guncelle(0, "Beklemede")
                     self._kanal_guncelle("")
-                    await self._bekle_ile_kontrol(300)
+                    # Yakında açılacak (kilitli) kampanya varsa tam açılış anında uyan.
+                    bekleme = 300.0
+                    for _k in self.kampanyalar:
+                        kalan = _k.kilit_kalan_saniye
+                        if kalan is not None:
+                            bekleme = min(bekleme, kalan + 2.0)
+                    await self._bekle_ile_kontrol(max(1.0, bekleme))
                     if self._hedef_degisti:
                         self._hedef_degisti = False
                         self.aktif_kampanya_id = None

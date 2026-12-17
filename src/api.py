@@ -2,10 +2,12 @@ import asyncio
 import gzip
 import json
 import random
+import re
 import logging
 import ssl
 from base64 import b64encode
 from datetime import datetime, timezone
+from html import unescape
 from typing import Any, Optional
 
 import aiohttp
@@ -80,6 +82,93 @@ def _persisted_query(
     if variables is not None:
         sorgu["variables"] = variables
     return sorgu
+
+
+_FP_TWITCH_URL = "https://twitch.facepunch.com/"
+
+
+def _fp_sure_dakika(metin: str) -> int:
+    """'1 Hour', '30 Minutes', '1 Day' gibi süreleri dakikaya çevirir."""
+    eslesme = re.search(r"(\d+(?:[.,]\d+)?)\s*(day|hour|minute|min|hr)", (metin or "").lower())
+    if not eslesme:
+        return 0
+    try:
+        sayi = float(eslesme.group(1).replace(",", "."))
+    except ValueError:
+        return 0
+    birim = eslesme.group(2)
+    if birim == "day":
+        return int(sayi * 1440)
+    if birim.startswith("h"):
+        return int(round(sayi * 60))
+    return int(round(sayi))
+
+
+def _fp_slug(metin: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", (metin or "").lower()).strip("-")
+    return slug or "campaign"
+
+
+def facepunch_twitch_html_ayikla(html: str) -> list[dict[str, Any]]:
+    """twitch.facepunch.com sayfasından kampanya ve drop bilgilerini çıkarır.
+
+    Sayfa Rust Twitch drop'larının tamamını (başlamamış/kilitli olanlar dahil)
+    listeler; Twitch API'si ise henüz başlamamış kampanyaları döndürmez.
+    """
+    if not html:
+        return []
+    baslik_m = re.search(r'<h2 class="event-title"[^>]*>(.*?)</h2>', html, re.S)
+    if not baslik_m:
+        return []
+    baslik = unescape(re.sub(r"<[^>]+>", "", baslik_m.group(1))).strip()
+    if not baslik:
+        return []
+
+    tarihler = re.findall(r'class="date"[^>]*data-date-id="[^"]*-(\d{10,})"', html)
+    baslangic = bitis = ""
+    if tarihler:
+        try:
+            baslangic = datetime.fromtimestamp(int(tarihler[0]), tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        except (ValueError, OSError, OverflowError):
+            baslangic = ""
+    if len(tarihler) > 1:
+        try:
+            bitis = datetime.fromtimestamp(int(tarihler[1]), tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        except (ValueError, OSError, OverflowError):
+            bitis = ""
+
+    kampanya_id = f"fp-twitch-{_fp_slug(baslik)}"
+    droplar: list[dict[str, Any]] = []
+    for i, blok in enumerate(re.findall(r'<a\b[^>]*class="drop-box"[^>]*>(.*?)</a>', html, re.S)):
+        ad_m = re.search(r'class="drop-type"[^>]*>(.*?)</span>', blok, re.S)
+        if not ad_m:
+            continue
+        ad = unescape(re.sub(r"<[^>]+>", "", ad_m.group(1))).strip()
+        if not ad:
+            continue
+        sure_m = re.search(r'class="drop-time"[^>]*>.*?<span>(.*?)</span>', blok, re.S)
+        sure = unescape(re.sub(r"<[^>]+>", "", sure_m.group(1))).strip() if sure_m else ""
+        dakika = _fp_sure_dakika(sure)
+        if dakika <= 0:
+            continue
+        droplar.append({
+            "id": f"{kampanya_id}-drop-{i}-{_fp_slug(ad)}",
+            "name": ad,
+            "requiredMinutesWatched": dakika,
+            "requiredSubs": 0,
+            "benefitEdges": [],
+        })
+    if not droplar:
+        return []
+    return [{
+        "id": kampanya_id,
+        "name": baslik,
+        "game": {"displayName": "Rust", "name": "Rust", "id": "263490", "slug": "rust"},
+        "startAt": baslangic,
+        "endAt": bitis,
+        "allow": {"channels": []},
+        "timeBasedDrops": droplar,
+    }]
 
 
 class TwitchAPI:
@@ -187,6 +276,28 @@ class TwitchAPI:
         if son_hata:
             return False, f"Twitch sunucusuna bağlanılamadı ({son_hata}). Lütfen VDS internet bağlantısını kontrol edin."
         return False, "Bilinmeyen bir hata oluştu."
+
+    async def facepunch_twitch_kampanyalari_getir(self) -> list[dict[str, Any]]:
+        """twitch.facepunch.com sayfasındaki güncel/yaklaşan kampanyaları döndürür.
+
+        Hata durumunda boş liste döner; çağıran taraf diğer kaynaklarla devam eder.
+        """
+        try:
+            oturum = await self.oturum_al()
+            async with oturum.get(
+                _FP_TWITCH_URL, timeout=aiohttp.ClientTimeout(total=12)
+            ) as yanit:
+                if yanit.status != 200:
+                    return []
+                html = await yanit.text()
+        except Exception as e:  # noqa: BLE001
+            logger.debug(f"twitch.facepunch.com alinamadi: {e}")
+            return []
+        try:
+            return facepunch_twitch_html_ayikla(html)
+        except Exception as e:  # noqa: BLE001
+            logger.debug(f"twitch.facepunch.com ayristirilamadi: {e}")
+            return []
 
     async def envanter_getir(self) -> dict[str, Any]:
         """Inventory sorgusunu kullanarak devam eden kampanyalari getirir.

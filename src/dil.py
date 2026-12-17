@@ -7,7 +7,7 @@ _aktif_dil: str = "en"
 METINLER: dict[str, dict[str, str]] = {
     "tr": {
         # Genel
-        "uygulama_baslik": "TKdropminer v1.0.0",
+        "uygulama_baslik": "TKdropminer v1.0.1",
         "iptal": "İptal",
         "kaydet": "Kaydet",
         "uyari": "Uyarı",
@@ -171,6 +171,7 @@ METINLER: dict[str, dict[str, str]] = {
         "devam_ediyor": "Devam Ediyor (%{yuzde}) - {canli}",
         "hesap_bagli_degil": "Hesap Bağlı Değil",
         "bekliyor": "Bekliyor ({canli})",
+        "kilitli": "Kilitli",
         "bagli": "Bağlı",
         # İzleme durumu
         "izleme_durumu": "İzleme Durumu",
@@ -213,7 +214,7 @@ METINLER: dict[str, dict[str, str]] = {
     },
     "en": {
         # General
-        "uygulama_baslik": "TKdropminer v1.0.0",
+        "uygulama_baslik": "TKdropminer v1.0.1",
         "iptal": "Cancel",
         "kaydet": "Save",
         "uyari": "Warning",
@@ -377,6 +378,7 @@ METINLER: dict[str, dict[str, str]] = {
         "devam_ediyor": "In progress ({yuzde}%) - {canli}",
         "hesap_bagli_degil": "Account Not Connected",
         "bekliyor": "Waiting ({canli})",
+        "kilitli": "Locked",
         "bagli": "Connected",
         # Watch status
         "izleme_durumu": "Watch Status",

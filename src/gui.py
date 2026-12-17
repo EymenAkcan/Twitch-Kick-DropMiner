@@ -1450,6 +1450,7 @@ class DropMinerGUI:
                 satirlar.append((("", "", t("filtre_bos"), "", "", ""), ("bolum",), None))
             for kamp in sirali_kampanyalar:
                 platform_adi = "Kick" if kamp.platform == "kick" else "Twitch"
+                kilitli = kamp.kilitli
                 if kamp.streamer_drop != onceki_tur:
                     onceki_tur = kamp.streamer_drop
                     baslik = "Streamer Drops" if onceki_tur else "General Drops"
@@ -1492,7 +1493,9 @@ class DropMinerGUI:
                         else:
                             canli_ek = t("yayinda") if canli is True else t("canli_aranıyor")
 
-                        if drop.talep_edilebilir:
+                        if kilitli:
+                            durum = t("kilitli")
+                        elif drop.talep_edilebilir:
                             durum = t("simdi_al")
                         elif drop.tamamlandi or drop.resmi_yuzde >= 100:
                             durum = t("tamamlandi")
@@ -1511,7 +1514,9 @@ class DropMinerGUI:
                             durum = t("bekliyor", canli=canli_ek)
 
                         # Satır rengi: platform rengi + hazır/izleniyor/offline durumu
-                        if drop.talep_edilebilir or drop.tamamlandi or drop.resmi_yuzde >= 100:
+                        if kilitli:
+                            etiketler = (f"{kamp.platform}_offline",)
+                        elif drop.talep_edilebilir or drop.tamamlandi or drop.resmi_yuzde >= 100:
                             etiketler = (f"{kamp.platform}_hazir",)
                         elif drop.drop_id in aktif_drop_idleri:
                             etiketler = (f"{kamp.platform}_izleniyor",)
