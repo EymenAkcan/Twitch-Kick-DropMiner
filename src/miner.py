@@ -483,7 +483,7 @@ class DropMiner:
                 if eski_hafiza:
                     eski = eski_hafiza.get(drop.drop_id)
                     if eski and eski.mevcut_dakika > drop.mevcut_dakika:
-                        drop.mevcut_dakika = eski.mevcut_dakika
+                        drop.mevcut_dakika = min(eski.mevcut_dakika, gereken) if gereken > 0 else eski.mevcut_dakika
                 ozet.droplar.append(drop)
 
             sonuclar.append(ozet)
@@ -546,6 +546,23 @@ class DropMiner:
             try:
                 with open(self._cache_dosyasi, "r", encoding="utf-8") as f:
                     cache_veri = json.load(f)
+                if int(cache_veri.get("surum") or 1) < 2:
+                    # Sürüm 1'de drop ilerlemesi gereken dakikanın çok üzerine çıkabiliyordu
+                    # (ör. 1278/180) ve bu değer her yeniden açılışta geri yükleniyordu.
+                    # Şüpheli ilerlemeler temizlenir; gerçek değer sunucudan saniyeler
+                    # içinde yeniden gelir. Alınmış ödül işaretleri korunur.
+                    for _k in cache_veri.get("kampanyalar", []) or []:
+                        for _d in _k.get("droplar", []) or []:
+                            if not _d.get("talep_edildi"):
+                                _d["mevcut_dakika"] = 0
+                                _d["talep_edilebilir"] = False
+                                _d["izlenen_saniye"] = 0
+                    cache_veri["surum"] = 2
+                    try:
+                        with open(self._cache_dosyasi, "w", encoding="utf-8") as f:
+                            json.dump(cache_veri, f, indent=2, ensure_ascii=False)
+                    except Exception as e:  # noqa: BLE001
+                        logger.debug(f"Onbellek surum yukseltme yazilamadi: {e}")
                 self.bildirilen_kesif_ids = set(cache_veri.get("kesif_ids", []))
                 self.alinan_benefit_idleri = set(cache_veri.get("alinan_benefit_idleri", []))
                 self.alinan_isimler = set(cache_veri.get("alinan_isimler", []))
@@ -588,6 +605,7 @@ class DropMiner:
                 if self.hedef_platform == "hepsi" or k.platform == self.hedef_platform
             ]
             cache_veri = {
+                "surum": 2,
                 "kesif_ids": sorted(set(mevcut_cache.get("kesif_ids", [])) | self.bildirilen_kesif_ids),
                 "alinan_benefit_idleri": sorted(
                     set(mevcut_cache.get("alinan_benefit_idleri", [])) | self.alinan_benefit_idleri
@@ -1110,7 +1128,7 @@ class DropMiner:
             if guncel_aktif:
                 if self.aktif_drop.mevcut_dakika > guncel_aktif.mevcut_dakika:
                     guncel_aktif.mevcut_dakika = self._en_yuksek_kaydet(
-                        guncel_aktif.drop_id, self.aktif_drop.mevcut_dakika
+                        guncel_aktif.drop_id, self.aktif_drop.mevcut_dakika, guncel_aktif.gereken_dakika
                     )
                     guncel_aktif.izlenen_saniye = self.aktif_drop.izlenen_saniye
                 self.aktif_drop = guncel_aktif
@@ -1137,10 +1155,21 @@ class DropMiner:
                     oturum_bilgi = await self.api.drop_ilerlemesi(self.izlenen_kanal.kanal_id)
                     if oturum_bilgi and isinstance(oturum_bilgi, dict):
                         d_id = oturum_bilgi.get("dropID")
-                        dakika = oturum_bilgi.get("currentMinutesWatched", 0)
-                        target_drop = (self.drop_bul(d_id) if d_id else None) or self.aktif_drop
-                        if target_drop and dakika > target_drop.mevcut_dakika:
-                            target_drop.mevcut_dakika = self._en_yuksek_kaydet(target_drop.drop_id, dakika)
+                        dakika = int(oturum_bilgi.get("currentMinutesWatched") or 0)
+                        # Yalnızca gerçek drop id'siyle eşleşen oturum ilerlemesi uygulanır.
+                        # Oturum değeri drop/oturum toplamı olabildiği için aktif drop'a körü
+                        # körüne yazılmaz ve makul olmayan sıçramalar (ör. 4 iken 1278)
+                        # envanterden doğrulanana kadar yok sayılır.
+                        target_drop = self.drop_bul(d_id) if d_id else None
+                        if (
+                            target_drop
+                            and not target_drop.talep_edildi
+                            and dakika > target_drop.mevcut_dakika
+                            and dakika - target_drop.mevcut_dakika <= 15
+                        ):
+                            target_drop.mevcut_dakika = self._en_yuksek_kaydet(
+                                target_drop.drop_id, dakika, target_drop.gereken_dakika
+                            )
                             target_drop.izlenen_saniye = 0
                             if target_drop.mevcut_dakika >= target_drop.gereken_dakika and target_drop.gereken_dakika > 0:
                                 target_drop.talep_edilebilir = not target_drop.talep_edildi
@@ -1180,7 +1209,9 @@ class DropMiner:
                                                 break
                                 if target_drop:
                                     if dakika > target_drop.mevcut_dakika:
-                                        target_drop.mevcut_dakika = self._en_yuksek_kaydet(target_drop.drop_id, dakika)
+                                        target_drop.mevcut_dakika = self._en_yuksek_kaydet(
+                                            target_drop.drop_id, dakika, target_drop.gereken_dakika
+                                        )
                                         target_drop.izlenen_saniye = 0
                                     if is_claimed:
                                         target_drop.talep_edildi = True
@@ -1219,6 +1250,9 @@ class DropMiner:
         except Exception as e:
             logger.debug(f"Kick ilerleme hatası: {e}")
             return
+        kilitli_drop_idleri = {
+            d.drop_id for k in self.kampanyalar if k.kilitli for d in k.droplar
+        }
         for kamp_raw in ilerlemeler:
             ilerleme = int(kamp_raw.get("progress_units") or 0)
             for reward in kamp_raw.get("rewards") or []:
@@ -1226,10 +1260,12 @@ class DropMiner:
                 if not d_id:
                     continue
                 target_drop = self.drop_bul(d_id)
-                if not target_drop:
+                if not target_drop or target_drop.drop_id in kilitli_drop_idleri:
                     continue
                 if ilerleme > target_drop.mevcut_dakika:
-                    target_drop.mevcut_dakika = self._en_yuksek_kaydet(target_drop.drop_id, ilerleme)
+                    target_drop.mevcut_dakika = self._en_yuksek_kaydet(
+                        target_drop.drop_id, ilerleme, target_drop.gereken_dakika
+                    )
                     target_drop.izlenen_saniye = 0
                 if reward.get("claimed"):
                     target_drop.talep_edildi = True
@@ -1322,11 +1358,22 @@ class DropMiner:
                                 setattr(drop, "_integrity_loglandi", True)
                                 self._log(t("log_talep_hata", drop=drop.drop_adi))
 
-    def _en_yuksek_kaydet(self, drop_id: str, dakika: int) -> int:
-        """Bir drop için görülen en yüksek dakikayı saklar ve döndürür."""
+    def _en_yuksek_kaydet(self, drop_id: str, dakika: int, gereken: int = 0) -> int:
+        """Bir drop için görülen en yüksek dakikayı saklar ve döndürür.
+
+        gereken verilirse değer gereken dakikayla sınırlanır ve hafızadaki
+        gereken'den büyük (bozuk) kayıtlar atılır. Böylece oturum/kampanya
+        toplamı gibi yanlış değerler drop'u anında %100 yapamaz.
+        """
+        deger = int(dakika or 0)
         if not drop_id or drop_id.startswith("kick-gorev-drop-"):
-            return int(dakika or 0)
-        en_yuksek = max(self._en_yuksek_ilerleme.get(drop_id, 0), int(dakika or 0))
+            return deger
+        eski = self._en_yuksek_ilerleme.get(drop_id, 0)
+        if gereken and gereken > 0:
+            deger = min(deger, gereken)
+            if eski > gereken:
+                eski = 0
+        en_yuksek = max(eski, deger)
         self._en_yuksek_ilerleme[drop_id] = en_yuksek
         return en_yuksek
 
@@ -1365,7 +1412,7 @@ class DropMiner:
             eski = eski_hafiza.get(drop_id) or eski_hafiza.get(f"{ozet.kampanya_adi.strip().lower()}|{drop_adi.strip().lower()}")
             if eski:
                 if eski.mevcut_dakika > mevcut:
-                    mevcut = eski.mevcut_dakika
+                    mevcut = min(eski.mevcut_dakika, gereken) if gereken > 0 else eski.mevcut_dakika
                     izlenen_saniye = eski.izlenen_saniye
                 elif eski.mevcut_dakika == mevcut:
                     izlenen_saniye = max(izlenen_saniye, eski.izlenen_saniye)
@@ -1378,9 +1425,12 @@ class DropMiner:
 
         # Hafızadaki en yüksek dakika asla silinmez: talep bayrağı yanlışlıkla
         # işaretlense bile ilerleme bir sonraki yenilemede geri düşmez.
-        mevcut = self._en_yuksek_kaydet(drop_id, mevcut)
+        mevcut = self._en_yuksek_kaydet(drop_id, mevcut, gereken)
 
-        if not talep_edildi and mevcut >= gereken and gereken > 0:
+        # Henüz başlamamış kampanyada hiçbir drop talep edilebilir/tamamlanmış sayılmaz.
+        if ozet.kilitli:
+            talep_edilebilir = False
+        elif not talep_edildi and mevcut >= gereken and gereken > 0:
             talep_edilebilir = True
 
         ozet.droplar.append(DropBilgisi(
@@ -2082,6 +2132,7 @@ class DropMiner:
                             guncel_drop.mevcut_dakika = self._en_yuksek_kaydet(
                                 guncel_drop.drop_id,
                                 max(guncel_drop.mevcut_dakika, self.aktif_drop.mevcut_dakika),
+                                guncel_drop.gereken_dakika,
                             )
                             self.aktif_drop = guncel_drop
 
