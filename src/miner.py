@@ -1921,11 +1921,16 @@ class DropMiner:
         Sadece hedef_drop'u (henuz tamamlanmamis izleme dakikasi olan drop'u) olan kampanyalari hedefler.
         1) Yayinda olan Streamer Drop'lari (ilerleme yuzdesi yuksek olan once)
         2) Yayinda olan Genel Drop'lar (ilerleme yuzdesi yuksek olan once)
+        3) Kick sandik gorevleri en sona: herhangi bir Kick yayini izlemek sandik
+           ilerlemesini zaten artirdigi icin asil odul (skin) kampanyasi onceliklidir.
         """
         gecerli_kampanyalar = [k for k in kampanyalar if self.hedef_drop_al(k) is not None]
 
         def _secili_mi(k: "KampanyaOzet") -> bool:
             return any(d.drop_id in self.secili_drop_idleri for d in k.tamamlanmamis_droplar)
+
+        def _sandik_gorevi_mi(k: "KampanyaOzet") -> bool:
+            return k.kampanya_id.startswith("kick-gorev-")
 
         streamer_droplar = sorted(
             [k for k in gecerli_kampanyalar if k.streamer_drop],
@@ -1940,6 +1945,8 @@ class DropMiner:
 
         # Kullanıcının seçtiği drop'un kampanyası, drop türünden bağımsız olarak önce denenir
         siralanmis = streamer_droplar + genel_droplar
+        # Sandık görevleri sona (kararlı sıralama, diğer kampanyaların sırasını bozmaz)
+        siralanmis.sort(key=_sandik_gorevi_mi)
         secili_kampanyalar = [k for k in siralanmis if _secili_mi(k)]
         diger_kampanyalar = [k for k in siralanmis if not _secili_mi(k)]
 
