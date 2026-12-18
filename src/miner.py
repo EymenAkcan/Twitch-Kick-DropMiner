@@ -129,6 +129,8 @@ class KampanyaOzet:
     streamer_drop: bool = False
     izinli_kanallar: list[dict[str, str]] = field(default_factory=list)
     platform: str = "twitch"
+    # twitch.facepunch.com HTML'inden üretilen geçici kayıt (gerçek drop id'si yok)
+    sentetik: bool = False
 
     @property
     def baslangic_dt(self) -> Optional[datetime]:
@@ -253,7 +255,7 @@ class DropMiner:
 
     def hedef_drop_al(self, kampanya: "KampanyaOzet") -> Optional[DropBilgisi]:
         """Kampanya icin izlenecek drop'u dondurur; kullanici secimi varsa ona oncelik verir."""
-        if kampanya.kilitli:
+        if kampanya.kilitli or kampanya.sentetik:
             return None
         adaylar = kampanya.tamamlanmamis_droplar
         if not adaylar:
@@ -650,6 +652,7 @@ class DropMiner:
                         "kaynak_kanal_adi": k.kaynak_kanal_adi,
                         "izinli_kanallar": k.izinli_kanallar,
                         "platform": k.platform,
+                        "sentetik": k.sentetik,
                         "droplar": [
                             {
                                 "drop_id": d.drop_id,
@@ -696,6 +699,7 @@ class DropMiner:
                 kaynak_kanal_adi=k["kaynak_kanal_adi"],
                 izinli_kanallar=k["izinli_kanallar"],
                 platform=plat,
+                sentetik=bool(k.get("sentetik", False)) or str(k.get("kampanya_id", "")).startswith("fp-twitch-"),
             )
             for d in k["droplar"]:
                 drop = DropBilgisi(
@@ -1006,6 +1010,7 @@ class DropMiner:
                 baslangic=kamp.get("startAt", ""),
                 bitis=kamp.get("endAt", ""),
                 hesap_bagli=bagli,
+                sentetik=str(camp_id).startswith("fp-twitch-"),
             )
 
             allow_data = kamp.get("allow") or {}
@@ -1069,7 +1074,8 @@ class DropMiner:
             return kanallar
 
         def _kalite(k: "KampanyaOzet") -> tuple:
-            return (bool(k.bitis), len(_kanal_seti(k)), k.en_yuksek_ilerleme)
+            # Gerçek API kaydı her zaman sentetik HTML kaydından iyidir
+            return (not k.sentetik, bool(k.bitis), len(_kanal_seti(k)), k.en_yuksek_ilerleme)
 
         def _ad_anahtar(ad: str) -> str:
             """Aynı etkinliğin 'Twitch X' / 'X' gibi ad farklarını eşitler."""
