@@ -30,6 +30,7 @@ VIEWER_TOKEN_URL = "https://websockets.kick.com/viewer/v1/token"
 VIEWER_WS_URL = "wss://websockets.kick.com/viewer/v1/connect"
 VIEWER_CLIENT_TOKEN = "e1393935a959b4020a4491574f6490129f678acdaa92760471263db43487f823"
 VIEWER_OLAY_ARALIGI = 120
+VIEWER_HANDSHAKE_ARALIGI = 15
 VIEWER_PING_ARALIGI = 30
 
 
@@ -507,32 +508,48 @@ class KickAPI:
                 headers={"Origin": "https://kick.com", "User-Agent": USER_AGENT},
                 heartbeat=None,
             ) as ws:
-                # Kanal el sıkışması olmadan izleme olayı sayılmıyor.
-                await ws.send_json({
-                    "type": "channel_handshake",
-                    "data": {"message": {"channelId": str(kanal_id)}},
-                })
-                son_ping = 0.0
-                son_olay = -VIEWER_OLAY_ARALIGI
-                while True:
-                    simdi = time.monotonic()
-                    if simdi - son_ping >= VIEWER_PING_ARALIGI:
-                        await ws.send_json({"type": "ping"})
-                        son_ping = simdi
-                    if simdi - son_olay >= VIEWER_OLAY_ARALIGI:
-                        await ws.send_json({
-                            "type": "user_event",
-                            "data": {"message": {
-                                "name": "tracking.user.watch.livestream",
-                                "channel_id": kanal_id,
-                                "livestream_id": yayin_id,
-                                "vod_id": vod_id,
-                            }},
-                        })
-                        son_olay = simdi
+                try:
+                    # Gerçek oynatıcı el sıkışmayı 15 sn'de bir tekrarlar; tek
+                    # seferlik handshake uzun oturumlarda sürenin sayılmamasına
+                    # yol açabiliyor. İzleme olayı ~2 dakikada bir gönderilir.
+                    son_handshake = 0.0
+                    son_ping = 0.0
+                    son_olay = -VIEWER_OLAY_ARALIGI
+                    while True:
+                        simdi = time.monotonic()
+                        if simdi - son_handshake >= VIEWER_HANDSHAKE_ARALIGI:
+                            await ws.send_json({
+                                "type": "channel_handshake",
+                                "data": {"message": {"channelId": kanal_id}},
+                            })
+                            son_handshake = simdi
+                        if simdi - son_ping >= VIEWER_PING_ARALIGI:
+                            await ws.send_json({"type": "ping"})
+                            son_ping = simdi
+                        if simdi - son_olay >= VIEWER_OLAY_ARALIGI:
+                            await ws.send_json({
+                                "type": "user_event",
+                                "data": {"message": {
+                                    "name": "tracking.user.watch.livestream",
+                                    "channel_id": kanal_id,
+                                    "livestream_id": yayin_id,
+                                    "vod_id": vod_id,
+                                }},
+                            })
+                            son_olay = simdi
+                        try:
+                            await asyncio.wait_for(ws.receive(), timeout=1)
+                        except asyncio.TimeoutError:
+                            pass
+                finally:
+                    # Kanal değişirken eski oturumu düzgün kapat: Kick aynı anda
+                    # tek yayını saydığı için yarım oturum yeniyi engelleyebilir.
                     try:
-                        await asyncio.wait_for(ws.receive(), timeout=1)
-                    except asyncio.TimeoutError:
+                        await ws.send_json({
+                            "type": "channel_disconnect",
+                            "data": {"message": {"channelId": kanal_id}},
+                        })
+                    except BaseException:  # noqa: BLE001
                         pass
         except asyncio.CancelledError:
             raise

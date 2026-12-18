@@ -381,9 +381,14 @@ class DropMiner:
         if self.kick_api is None:
             return False
         bilgi = await self.kick_api.izleme_bilgisi(kanal.kanal_login)
-        vod_id = str((bilgi or {}).get("livestream_id") or "")
-        livestream_id = str(kanal.broadcast_id or "")
-        if not livestream_id or not vod_id:
+        # Kick izleme olayı livestream_id olarak UUID'yi bekler; kanal listesindeki
+        # sayısal broadcast id'si değil. vod_id canlı yayında boştur.
+        livestream_id = str((bilgi or {}).get("livestream_id") or "")
+        vod_id = str((bilgi or {}).get("vod_id") or "")
+        if not livestream_id:
+            # Farklı kanala geçildiyse eski kanalın oturumu arkada kalmasın
+            if self._kick_ws_anahtar[0] != str(kanal.kanal_id):
+                self._kick_ws_durdur()
             return False
         anahtar = (str(kanal.kanal_id), livestream_id, vod_id)
         if (
@@ -1839,6 +1844,9 @@ class DropMiner:
                 login = str(ch.get("login") or "")
                 if not login:
                     continue
+                # İlerleme saymayan kanal kısa süre kara listede kalır
+                if self.kara_liste.get(login.lower(), 0) > time.monotonic():
+                    continue
                 canli = await self.kick_api.canli_kanal(login)
                 if not canli:
                     continue
@@ -2150,8 +2158,11 @@ class DropMiner:
                     if self._kampanya_cb:
                         self._kampanya_cb(self.kampanyalar)
 
-                    # Platformun gerçekten saydığı dakikayı kontrol et
-                    if time.monotonic() - son_artis > 240:
+                    # Platformun gerçekten saydığı dakikayı kontrol et.
+                    # Kick ilerlemeyi 2 dakikalık parçalar hâlinde gecikmeli işler;
+                    # 4 dakika çok erken olduğu için Kick'te daha sabırlıyız.
+                    saymiyor_sinir = 480 if kanal.platform == "kick" else 240
+                    if time.monotonic() - son_artis > saymiyor_sinir:
                         platform_adi = "Kick" if kanal.platform == "kick" else "Twitch"
                         if not kampanya.streamer_drop:
                             self.kara_liste[kanal.kanal_login.lower()] = time.monotonic() + 1800
