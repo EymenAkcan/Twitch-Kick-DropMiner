@@ -1090,6 +1090,11 @@ class DropMiner:
         # aynı kampanya sayılır: tek satıra indirilir, yayıncı listeleri birleştirilir.
         gruplar: list[KampanyaOzet] = []
         for k in sonuclar:
+            # Facepunch sayfası kaydı yalnızca yaklaşan etkinliği göstermek için:
+            # etkinlik başladıysa gerçek API kaydı geçerlidir, sahte ilerleme satırı
+            # (%0) göstermenin anlamı yok.
+            if k.sentetik and k.baslangic_dt is not None and k.baslangic_dt <= simdi:
+                continue
             if k.bitis:
                 try:
                     bitis_dt = datetime.fromisoformat(k.bitis.replace("Z", "+00:00"))

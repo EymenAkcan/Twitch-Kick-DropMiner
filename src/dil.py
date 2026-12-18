@@ -7,7 +7,7 @@ _aktif_dil: str = "en"
 METINLER: dict[str, dict[str, str]] = {
     "tr": {
         # Genel
-        "uygulama_baslik": "TKdropminer v1.0.6",
+        "uygulama_baslik": "TKdropminer v1.0.7",
         "iptal": "İptal",
         "kaydet": "Kaydet",
         "uyari": "Uyarı",
@@ -214,7 +214,7 @@ METINLER: dict[str, dict[str, str]] = {
     },
     "en": {
         # General
-        "uygulama_baslik": "TKdropminer v1.0.6",
+        "uygulama_baslik": "TKdropminer v1.0.7",
         "iptal": "Cancel",
         "kaydet": "Save",
         "uyari": "Warning",
