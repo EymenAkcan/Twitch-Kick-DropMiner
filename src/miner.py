@@ -381,28 +381,31 @@ class DropMiner:
         if self.kick_api is None:
             return False
         bilgi = await self.kick_api.izleme_bilgisi(kanal.kanal_login)
-        # Kick izleme olayı livestream_id olarak UUID'yi bekler; kanal listesindeki
-        # sayısal broadcast id'si değil. vod_id canlı yayında boştur.
-        livestream_id = str((bilgi or {}).get("livestream_id") or "")
-        vod_id = str((bilgi or {}).get("vod_id") or "")
-        if not livestream_id:
+        yayin_uuid = str((bilgi or {}).get("livestream_id") or "")
+        if not yayin_uuid:
             # Farklı kanala geçildiyse eski kanalın oturumu arkada kalmasın
             if self._kick_ws_anahtar[0] != str(kanal.kanal_id):
                 self._kick_ws_durdur()
             return False
-        anahtar = (str(kanal.kanal_id), livestream_id, vod_id)
+        # Gerçek oynatıcı gibi üç kimlik de gönderilir: sayısal yayın id'si
+        # livestream_id, yayının UUID'si vod_id alanında.
+        yayin_id = str(kanal.broadcast_id or yayin_uuid)
+        anahtar = (str(kanal.kanal_id), yayin_id, yayin_uuid)
         if (
             self._kick_ws_gorevi is not None
             and not self._kick_ws_gorevi.done()
             and self._kick_ws_anahtar == anahtar
         ):
             return True
+        onceki = self._kick_ws_anahtar
         self._kick_ws_durdur()
         self._kick_ws_anahtar = anahtar
         self._kick_ws_gorevi = asyncio.create_task(
             self.kick_api.izleme_oturumu(*anahtar)
         )
-        self._log(t("log_kick_ws", kanal=kanal.kanal_adi))
+        # Aynı hedef için yeniden başlatmalarda log'u tekrarlama
+        if onceki != anahtar:
+            self._log(t("log_kick_ws", kanal=kanal.kanal_adi))
         return True
 
     async def _kick_kampanyalari_ekle(
@@ -2169,7 +2172,7 @@ class DropMiner:
                             if kanal.platform == "kick":
                                 self._kick_genel_kanal = None
                                 self._kick_genel_kanal_bitis = 0.0
-                            self._log(t("log_saymiyor", kanal=kanal.kanal_adi, platform=platform_adi))
+                            self._log(t("log_saymiyor", kanal=kanal.kanal_adi, platform=platform_adi, dakika=int(saymiyor_sinir // 60)))
                             break
                         if time.monotonic() - son_uyari > 300:
                             son_uyari = time.monotonic()

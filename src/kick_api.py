@@ -493,65 +493,81 @@ class KickAPI:
         """Viewer websocket'ine bağlanıp Kick'e düzenli izleme olayı gönderir.
 
         Kick izleme süresini bu olaylarla sayar; yalnızca HLS parçası indirmek
-        süre saydırmaz. Görev iptal edilene kadar çalışır.
+        süre saydırmaz. Bağlantı koparsa üstel geri çekilmeyle yeniden bağlanır;
+        görev iptal edilene kadar çalışır.
         """
-        token = await self.viewer_token_al()
-        if not token:
-            return
-        oturum = await self.oturum_al()
-        url = f"{VIEWER_WS_URL}?token={token}"
         kanal_id: Any = int(channel_id) if str(channel_id).isdigit() else channel_id
         yayin_id: Any = int(livestream_id) if str(livestream_id).isdigit() else livestream_id
-        try:
-            async with oturum.ws_connect(
-                url,
-                headers={"Origin": "https://kick.com", "User-Agent": USER_AGENT},
-                heartbeat=None,
-            ) as ws:
+        oturum = await self.oturum_al()
+        bekleme = 2.0
+        while True:
+            baslama = time.monotonic()
+            token = await self.viewer_token_al()
+            if token:
+                url = f"{VIEWER_WS_URL}?token={token}"
                 try:
-                    # Gerçek oynatıcı el sıkışmayı 15 sn'de bir tekrarlar; tek
-                    # seferlik handshake uzun oturumlarda sürenin sayılmamasına
-                    # yol açabiliyor. İzleme olayı ~2 dakikada bir gönderilir.
-                    son_handshake = 0.0
-                    son_ping = 0.0
-                    son_olay = -VIEWER_OLAY_ARALIGI
-                    while True:
-                        simdi = time.monotonic()
-                        if simdi - son_handshake >= VIEWER_HANDSHAKE_ARALIGI:
-                            await ws.send_json({
-                                "type": "channel_handshake",
-                                "data": {"message": {"channelId": kanal_id}},
-                            })
-                            son_handshake = simdi
-                        if simdi - son_ping >= VIEWER_PING_ARALIGI:
-                            await ws.send_json({"type": "ping"})
-                            son_ping = simdi
-                        if simdi - son_olay >= VIEWER_OLAY_ARALIGI:
-                            await ws.send_json({
-                                "type": "user_event",
-                                "data": {"message": {
-                                    "name": "tracking.user.watch.livestream",
-                                    "channel_id": kanal_id,
-                                    "livestream_id": yayin_id,
-                                    "vod_id": vod_id,
-                                }},
-                            })
-                            son_olay = simdi
+                    async with oturum.ws_connect(
+                        url,
+                        headers={"Origin": "https://kick.com", "User-Agent": USER_AGENT},
+                        heartbeat=None,
+                    ) as ws:
                         try:
-                            await asyncio.wait_for(ws.receive(), timeout=1)
-                        except asyncio.TimeoutError:
-                            pass
-                finally:
-                    # Kanal değişirken eski oturumu düzgün kapat: Kick aynı anda
-                    # tek yayını saydığı için yarım oturum yeniyi engelleyebilir.
-                    try:
-                        await ws.send_json({
-                            "type": "channel_disconnect",
-                            "data": {"message": {"channelId": kanal_id}},
-                        })
-                    except BaseException:  # noqa: BLE001
-                        pass
-        except asyncio.CancelledError:
-            raise
-        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
-            logger.debug(f"Kick izleme oturumu hatasi: {e}")
+                            # Gerçek oynatıcı el sıkışmayı 15 sn'de bir tekrarlar;
+                            # izleme olayı ~2 dakikada bir gönderilir.
+                            son_handshake = 0.0
+                            son_ping = 0.0
+                            son_olay = -VIEWER_OLAY_ARALIGI
+                            while True:
+                                simdi = time.monotonic()
+                                if simdi - son_handshake >= VIEWER_HANDSHAKE_ARALIGI:
+                                    await ws.send_json({
+                                        "type": "channel_handshake",
+                                        "data": {"message": {"channelId": kanal_id}},
+                                    })
+                                    son_handshake = simdi
+                                if simdi - son_ping >= VIEWER_PING_ARALIGI:
+                                    await ws.send_json({"type": "ping"})
+                                    son_ping = simdi
+                                if simdi - son_olay >= VIEWER_OLAY_ARALIGI:
+                                    await ws.send_json({
+                                        "type": "user_event",
+                                        "data": {"message": {
+                                            "name": "tracking.user.watch.livestream",
+                                            "channel_id": kanal_id,
+                                            "livestream_id": yayin_id,
+                                            "vod_id": vod_id,
+                                        }},
+                                    })
+                                    son_olay = simdi
+                                try:
+                                    mesaj = await asyncio.wait_for(ws.receive(), timeout=1)
+                                except asyncio.TimeoutError:
+                                    continue
+                                if mesaj.type in (
+                                    aiohttp.WSMsgType.CLOSE,
+                                    aiohttp.WSMsgType.CLOSING,
+                                    aiohttp.WSMsgType.CLOSED,
+                                    aiohttp.WSMsgType.ERROR,
+                                ):
+                                    break
+                        finally:
+                            # Kanal değişirken eski oturumu düzgün kapat: Kick aynı
+                            # anda tek yayını saydığı için yarım oturum yeniyi
+                            # engelleyebilir.
+                            try:
+                                await ws.send_json({
+                                    "type": "channel_disconnect",
+                                    "data": {"message": {"channelId": kanal_id}},
+                                })
+                            except BaseException:  # noqa: BLE001
+                                pass
+                except asyncio.CancelledError:
+                    raise
+                except Exception as e:  # noqa: BLE001
+                    logger.debug(f"Kick izleme oturumu hatasi: {e}")
+            # Uzun süre ayakta kalan oturumdan sonra bekleme sıfırlanır; kısa
+            # ömürlü bağlantılarda artan beklemeyle sunucu yorulmaz.
+            if time.monotonic() - baslama > 120:
+                bekleme = 2.0
+            await asyncio.sleep(bekleme)
+            bekleme = min(bekleme * 1.6, 60.0)
