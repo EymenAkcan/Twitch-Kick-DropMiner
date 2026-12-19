@@ -56,10 +56,11 @@ Kick | Claim Drops | Opens kick.facepunch.com/connect#account
 
 ### Installation
 
-1. Download `TKdropminer.exe` from [Releases](https://github.com/EymenAkcan/Twitch-Kick-DropMiner/releases)
-2. Run it - no installation needed
-3. Paste your Twitch and/or Kick token into the account rows and press **Connect**
-4. Select your game categories and press **Start Twitch** / **Start Kick**
+1. Download from [Releases](https://github.com/EymenAkcan/Twitch-Kick-DropMiner/releases):
+   - `TKdropminer_Kurulum.exe` - installer (Turkish/English, chooses your language automatically; optional desktop shortcut, start-with-Windows and launch-after-install checkboxes, closes a running copy)
+   - `TKdropminer.exe` - portable, no installation needed
+2. Paste your Twitch and/or Kick token into the account rows and press **Connect**
+3. Select your game categories and press **Start Twitch** / **Start Kick**
 
 From source:
 
@@ -155,10 +156,11 @@ Kick | Dropları Talep Et | kick.facepunch.com/connect#account adresini açar
 
 ### Kurulum
 
-1. [Releases](https://github.com/EymenAkcan/Twitch-Kick-DropMiner/releases) sayfasından `TKdropminer.exe` indir
-2. Çalıştır - kurulum gerekmez
-3. Twitch ve/veya Kick token'ını hesap satırına yapıştırıp **Bağlan**'a bas
-4. Oyun kategorilerini seç ve **Twitch Başlat** / **Kick Başlat**'a bas
+1. [Releases](https://github.com/EymenAkcan/Twitch-Kick-DropMiner/releases) sayfasından indir:
+   - `TKdropminer_Kurulum.exe` - kurulum (Türkçe/İngilizce, PC diline göre otomatik; masaüstü kısayolu, Windows ile başlat ve kurulumdan sonra çalıştır seçenekleri, açık uygulamayı kapatır)
+   - `TKdropminer.exe` - taşınabilir, kurulum gerekmez
+2. Twitch ve/veya Kick token'ını hesap satırına yapıştırıp **Bağlan**'a bas
+3. Oyun kategorilerini seç ve **Twitch Başlat** / **Kick Başlat**'a bas
 
 Kaynaktan:
 

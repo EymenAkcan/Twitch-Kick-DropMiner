@@ -11,6 +11,20 @@ SETTINGS_FILE = uygulama_klasoru() / "settings.json"
 # olarak kapalıydı; sürüm 2 ile tepside çalışma varsayılan hale geldi.
 AYAR_SURUMU = 2
 
+
+def sistem_dili() -> str:
+    """Windows arayüz diline göre varsayılan uygulama dili (Türkçe ise 'tr')."""
+    try:
+        import ctypes
+
+        langid = ctypes.windll.kernel32.GetUserDefaultUILanguage()
+        if (langid & 0x3FF) == 0x1F:  # LANG_TURKISH
+            return "tr"
+    except Exception:  # noqa: BLE001
+        pass
+    return "en"
+
+
 VARSAYILAN_AYARLAR: dict[str, Any] = {
     "istek_araligi_saniye": 20,
     "otomatik_baslat": True,
@@ -47,6 +61,8 @@ class Ayarlar:
         """settings.json dosyasından ayarları okur. Dosya yoksa veya bozuksa varsayılanları kullanır."""
         if not SETTINGS_FILE.exists():
             logger.info("settings.json bulunamadı, varsayılan ayarlar kullanılıyor.")
+            # İlk çalıştırmada arayüz dili PC'nin Windows dilinden seçilir
+            self.dil = sistem_dili()
             self.kaydet()
             return
         try:
