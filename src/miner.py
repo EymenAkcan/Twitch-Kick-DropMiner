@@ -1810,6 +1810,8 @@ class DropMiner:
             login = str(ch.get("login") or "")
             if not login:
                 continue
+            if self.kara_liste.get(login.lower(), 0) > time.monotonic():
+                continue
             canli = await self.kick_api.canli_kanal(login)
             denenen += 1
             if canli:
@@ -1830,6 +1832,35 @@ class DropMiner:
                     en_iyi = kanal
             if denenen >= 100:
                 break
+
+        if en_iyi is None:
+            # Kampanya kanalları canlı değilse kategori yayınlarına düş: sandık
+            # ilerlemesi herhangi bir Kick yayınında sayılır.
+            for slug in sorted({str(s).strip().lower() for s in (self.kategoriler or {"rust"}) if str(s).strip()}):
+                try:
+                    kategori_kanallari = await self.kick_api.kategori_canli_kanallari(slug)
+                except Exception:  # noqa: BLE001
+                    continue
+                for canli in kategori_kanallari:
+                    login = str(canli.get("slug") or "")
+                    if not login or self.kara_liste.get(login.lower(), 0) > time.monotonic():
+                        continue
+                    dogrulanan = await self.kick_api.canli_kanal(login)
+                    if not dogrulanan:
+                        continue
+                    en_iyi = KanalBilgisi(
+                        kanal_id=str(dogrulanan.get("id") or canli.get("listing_channel_id") or ""),
+                        kanal_login=str(dogrulanan.get("slug") or login),
+                        kanal_adi=str(dogrulanan.get("name") or canli.get("name") or login),
+                        broadcast_id=str(dogrulanan.get("livestream_id") or canli.get("livestream_id") or ""),
+                        oyun_adi=str(dogrulanan.get("category") or "Kick"),
+                        oyun_id="",
+                        izleyici_sayisi=int(dogrulanan.get("viewer_count") or canli.get("viewer_count") or 0),
+                        platform="kick",
+                    )
+                    break
+                if en_iyi is not None:
+                    break
 
         if en_iyi is not None:
             self._kick_genel_kanal = en_iyi

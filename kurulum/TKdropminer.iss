@@ -3,7 +3,7 @@
 ; Çıktı:   TKdropminer_Kurulum.exe (depo kökü)
 
 #define UygulamaAdi "TKdropminer"
-#define UygulamaSurum "1.0.8"
+#define UygulamaSurum "1.0.9"
 
 [Setup]
 AppId={{A7C31F8E-5B2D-4E6A-9C1F-3D8B7A2E5F40}
